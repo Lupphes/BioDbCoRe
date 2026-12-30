@@ -158,19 +158,34 @@ def fetch(item, outdir=None, max_bytes=None, *, subfolder=None, progress=None, c
         )
     outcomes = []
     spare = limit - known
+    whole = None if any(f.bytes is None for f in pending) else known
+    finished = 0
     for remote in found.files:
         if present[remote.name] is not None:
             outcomes.append(FileOutcome(target / remote.name, "present", present[remote.name]))
             continue
         outcome = fetch_file(
-            client, found, remote, target / remote.name, max_bytes=spare, query={"item": found.id}, progress=progress
+            client,
+            found,
+            remote,
+            target / remote.name,
+            max_bytes=spare,
+            query={"item": found.id},
+            progress=_over_item(progress, finished, whole),
         )
+        finished += outcome.record["bytes"]
         if remote.bytes is None and outcome.status == "downloaded":
             spare -= outcome.record["bytes"]
         elif remote.bytes is not None and outcome.status != "downloaded":
             spare += remote.bytes
         outcomes.append(outcome)
     return FetchResult(found, outcomes)
+
+
+def _over_item(progress, finished, whole):
+    if progress is None:
+        return None
+    return lambda name, done, total: progress(name, finished + done, whole)
 
 
 def data_folder(outdir=None, subfolder=None):

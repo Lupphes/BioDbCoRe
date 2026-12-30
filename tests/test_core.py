@@ -154,12 +154,19 @@ def test_fetch_uses_data_dir_setting(server, tmp_path, monkeypatch):
 
 
 
-def test_fetch_reports_progress_per_file(server, tmp_path):
-    url = server.add("/x.fa.gz", BODY)
-    source = Stub("g", Kind.GENOME, [item("g", "X1", files=[RemoteFile(url, "x.fa.gz", len(BODY), MD5, "fa.gz")])])
+def test_fetch_reports_progress_over_all_files_of_the_item(server, tmp_path):
+    second = os.urandom(3_000)
+    files = [
+        RemoteFile(server.add("/x.fa.gz", BODY), "x.fa.gz", len(BODY), MD5, "fa.gz"),
+        RemoteFile(server.add("/y.fa.gz", second), "y.fa.gz", len(second), hashlib.md5(second).hexdigest(), "fa.gz"),
+    ]
+    source = Stub("g", Kind.GENOME, [item("g", "X1", files=files)])
     calls = []
     core.fetch("g:X1", outdir=tmp_path, client=CLIENT, sources=[source], progress=lambda *a: calls.append(a))
-    assert calls[-1] == ("x.fa.gz", len(BODY), len(BODY))
+    whole = len(BODY) + len(second)
+    assert {total for _, _, total in calls} == {whole}
+    assert calls[-1] == ("y.fa.gz", whole, whole)
+    assert ("x.fa.gz", len(BODY), whole) in calls
     assert [done for _, done, _ in calls] == sorted(done for _, done, _ in calls)
 
 

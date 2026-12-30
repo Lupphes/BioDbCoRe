@@ -50,18 +50,14 @@ def build_server(*, client=None, sources=None, resolver=None):
         subfolder: Annotated[str | None, Field(description=toolset.ARGUMENTS["subfolder"])] = None,
         max_bytes: Annotated[int | str | None, Field(description=toolset.ARGUMENTS["max_bytes"])] = None,
     ) -> dict | CallToolResult:
-        files = {}
         sent = {"at": 0.0, "done": 0}
 
         def progress(name, done, total):
             anyio.from_thread.check_cancelled()
-            files[name] = (done, total)
-            overall = sum(d for d, _ in files.values())
-            sizes = [t for _, t in files.values()]
             now = time.monotonic()
-            if overall > sent["done"] and (now - sent["at"] >= PROGRESS_INTERVAL or done == total):
-                sent["at"], sent["done"] = now, overall
-                anyio.from_thread.run(ctx.report_progress, overall, None if None in sizes else sum(sizes), name)
+            if done > sent["done"] and (now - sent["at"] >= PROGRESS_INTERVAL or done == total):
+                sent["at"], sent["done"] = now, done
+                anyio.from_thread.run(ctx.report_progress, done, total, name)
 
         return await _in_thread(
             toolset.fetch_data,

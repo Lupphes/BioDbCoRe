@@ -184,6 +184,7 @@ def test_progress_rises_over_the_files_of_one_call(server, tmp_path, monkeypatch
     done = [d for d, _, _ in seen]
     assert done == sorted(set(done))
     assert seen[-1] == (len(vcf) + 111, len(vcf) + 111, "WA_RM_2_T4.de_novo.vcf.gz.tbi")
+    assert {total for _, total, _ in seen} == {len(vcf) + 111}
 
 def test_cancelled_fetch_resumes_on_the_next_call(server, tmp_path, monkeypatch):
     monkeypatch.setenv("BIODBCORE_DATA_DIR", str(tmp_path))
@@ -210,7 +211,7 @@ def test_cancelled_fetch_resumes_on_the_next_call(server, tmp_path, monkeypatch)
             return received, result
 
     received, result = anyio.run(go)
-    assert seen and seen[0][1] == len(vcf) and seen[0][2] == "WA_RM_2_T4.de_novo.vcf.gz"
+    assert seen and seen[0][1] == len(vcf) + 111 and seen[0][2] == "WA_RM_2_T4.de_novo.vcf.gz"
     assert 0 < received < len(vcf)
     assert not result.is_error
     ranges = [r["headers"].get("Range") for r in server.requests if r["path"] == VCF_PATH]
