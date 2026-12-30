@@ -23,7 +23,11 @@ class Resolver:
         response = client.get(f"{self.api}/taxonomy/taxon/{quote(given)}")
         if response.status_code != 200:
             raise SourceError(f"NCBI Datasets answered HTTP {response.status_code} for the organism {given}.")
-        nodes = [node["taxonomy"] for node in response.json().get("taxonomy_nodes", []) if "taxonomy" in node]
+        try:
+            answer = response.json()
+        except ValueError:
+            raise SourceError(f"NCBI Datasets did not answer with JSON for the organism {given}.") from None
+        nodes = [node["taxonomy"] for node in answer.get("taxonomy_nodes", []) if "taxonomy" in node]
         found = [Organism(int(n["tax_id"]), n["organism_name"], n.get("rank")) for n in nodes]
         if not found:
             raise UsageError(f"Unknown organism: {given}.")

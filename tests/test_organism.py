@@ -66,3 +66,11 @@ def test_route_by_pattern():
     assert route("PRJEB13488", sources).name == "ena-variants"
     with pytest.raises(UsageError, match="Unknown accession: XYZ1"):
         route("XYZ1", sources)
+
+
+def test_html_instead_of_json_is_a_source_error(server):
+    from biodbcore.errors import SourceError
+
+    server.add("/datasets/taxonomy/taxon/4932", "<html>maintenance</html>")
+    with pytest.raises(SourceError, match=r"^NCBI Datasets did not answer with JSON for the organism 4932\.$"):
+        Resolver(api=f"{server.url}/datasets").resolve(Client(rates={"127.0.0.1": 1000.0}), taxonomy_id=4932)

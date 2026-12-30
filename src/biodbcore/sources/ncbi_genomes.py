@@ -7,6 +7,10 @@ LEVELS = {"Complete Genome": 0, "Chromosome": 1, "Scaffold": 2, "Contig": 3}
 PAGE_SIZE = 1000
 
 
+class Unusable(SourceError):
+    pass
+
+
 class NcbiGenomes:
     name = "ncbi-genomes"
     kind = Kind.GENOME
@@ -27,23 +31,26 @@ class NcbiGenomes:
         references, total = self._reports(client, path, {"filters.reference_only": "true"})
         if references:
             ranked = sorted(references, key=lambda r: r["accession"])
-            return self._answer(client, ranked, total, limit, True, [])
+            return self._answer(client, ranked, total, limit, True, [], query.organism)
         others, total = self._reports(client, path, {})
         if not others:
             return SourceAnswer([], 0)
         ranked = sorted(others, key=lambda r: (LEVELS.get(r["assembly_info"].get("assembly_level"), 9), r["accession"]))
         notes = [f"No reference genome for {query.organism}. Other assemblies follow."]
-        return self._answer(client, ranked, total, limit, False, notes)
+        return self._answer(client, ranked, total, limit, False, notes, query.organism)
 
-    def _answer(self, client, ranked, total, limit, reference, notes):
-        items = []
+    def _answer(self, client, ranked, total, limit, reference, notes, organism):
+        items, left_out = [], []
         for report in ranked:
             if len(items) == limit:
                 break
             try:
                 items.append(self._item(client, report, reference))
-            except SourceError as error:
-                notes.append(f"{report['accession']} is left out: {error}")
+            except Unusable as error:
+                left_out.append(f"{report['accession']} is left out: {error}")
+        if not items:
+            raise SourceError(f"No usable assembly for {organism}. " + " ".join(left_out))
+        notes += left_out
         if total > len(ranked):
             notes.append(f"Ranked the first {len(ranked):,} of {total:,} assemblies.")
         return SourceAnswer(items, total, notes)
@@ -52,7 +59,7 @@ class NcbiGenomes:
         response = client.get(f"{self.api}/{path}", params=params | {"page_size": PAGE_SIZE})
         if response.status_code != 200:
             raise SourceError(f"NCBI Datasets answered HTTP {response.status_code} for {path}.")
-        answer = response.json()
+        answer = _json(response, path)
         reports = answer.get("reports", [])
         return reports, max(answer.get("total_count", 0), len(reports))
 
@@ -62,7 +69,7 @@ class NcbiGenomes:
         name = folder.rstrip("/").rsplit("/", 1)[1] + "_genomic.fna.gz"
         md5 = self._md5(client, folder, name)
         if md5 is None:
-            raise SourceError(f"The NCBI folder of {accession} gives no MD5 for {name}.")
+            raise Unusable(f"The NCBI folder of {accession} gives no MD5 for {name}.")
         size = self._size(client, folder + name)
         file = RemoteFile(url=folder + name, name=name, bytes=size, md5=md5, format="fna.gz")
         info, stats = report["assembly_info"], report.get("assembly_stats", {})
@@ -80,11 +87,11 @@ class NcbiGenomes:
     def _ftp_folder(self, client, accession):
         response = client.get(f"{self.api}/genome/accession/{accession}/links")
         if response.status_code != 200:
-            raise SourceError(f"NCBI Datasets answered HTTP {response.status_code} for the links of {accession}.")
-        for link in response.json().get("assembly_links", []):
+            raise Unusable(f"NCBI Datasets answered HTTP {response.status_code} for the links of {accession}.")
+        for link in _json(response, f"the links of {accession}").get("assembly_links", []):
             if link.get("assembly_link_type") == "FTP_LINK":
                 return link["resource_link"].rstrip("/") + "/"
-        raise SourceError(f"NCBI Datasets gives no FTP folder for {accession}.")
+        raise Unusable(f"NCBI Datasets gives no FTP folder for {accession}.")
 
     def _md5(self, client, folder, name):
         response = client.get(folder + "md5checksums.txt")
@@ -100,6 +107,13 @@ class NcbiGenomes:
         response = client.head(url)
         length = response.headers.get("Content-Length")
         return int(length) if response.status_code == 200 and length and length.isdigit() else None
+
+
+def _json(response, what):
+    try:
+        return response.json()
+    except ValueError:
+        raise SourceError(f"NCBI Datasets did not answer with JSON for {what}.") from None
 
 
 def _is_reference(report):

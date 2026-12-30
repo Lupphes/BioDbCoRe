@@ -145,11 +145,35 @@ def test_total_comes_from_ncbi_beyond_the_first_page(server):
     assert answer.notes[-1] == "Ranked the first 8 of 2,500 assemblies."
 
 
-def test_genome_without_md5_is_left_out(server):
+def test_no_usable_assembly_is_a_source_error(server):
+    from biodbcore.errors import SourceError
+
     serve_ncbi(server, [573])
     server.add("/ncbi-ftp/genomes/all/GCF/000/240/185/GCF_000240185.1_ASM24018v2/md5checksums.txt", "")
-    answer = find(server, 573)
-    assert answer.items == []
-    assert answer.notes == [
-        "GCF_000240185.1 is left out: The NCBI folder of GCF_000240185.1 gives no MD5 for GCF_000240185.1_ASM24018v2_genomic.fna.gz."
-    ]
+    with pytest.raises(SourceError) as error:
+        find(server, 573)
+    assert str(error.value) == (
+        "No usable assembly for test organism (573). GCF_000240185.1 is left out: "
+        "The NCBI folder of GCF_000240185.1 gives no MD5 for GCF_000240185.1_ASM24018v2_genomic.fna.gz."
+    )
+
+
+def test_unreachable_links_service_stops_the_search(server):
+    from biodbcore.errors import SourceError
+
+    serve_ncbi(server, [4931])
+    for accession in [r["accession"] for r in json.loads(saved("ncbi/assemblies-4931.json"))["reports"]]:
+        server.add(f"/datasets/genome/accession/{accession}/links", b"", status=503)
+    source = NcbiGenomes(api=f"{server.url}/datasets")
+    client = Client(rates={"127.0.0.1": 1000.0}, sleep=lambda seconds: None)
+    with pytest.raises(SourceError, match="answered HTTP 503 after 4 tries"):
+        source.find(Query(kind=Kind.GENOME, organism=Organism(4931, "t")), client, 1)
+    assert sum("/links" in r["path"] for r in server.requests) == 4
+
+
+def test_html_instead_of_json_is_a_source_error(server):
+    from biodbcore.errors import SourceError
+
+    server.add("/datasets/genome/taxon/4932/dataset_report", "<html>maintenance</html>")
+    with pytest.raises(SourceError, match=r"^NCBI Datasets did not answer with JSON for genome/taxon/4932/dataset_report\.$"):
+        find(server, 4932)
