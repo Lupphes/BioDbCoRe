@@ -1,0 +1,13 @@
+schema: spec-driven
+
+context: |
+  BioDbCoRe finds and downloads biological data files (genomes, reads, VCF files, proteins, structures) and runs local BLAST+.
+  Biological data only. No general web search.
+  Third-party code and all tests run in Docker, with only the repository mounted and no access to the home folder.
+  The tool never sends a user's name or email address to a data source unless the user sets it.
+  Write artifacts in plain technical English (ASD-STE100 style), British spelling.
+
+rules:
+  tasks:
+    - Each task states the check that proves it.
+    - Each milestone group works alone and can ship as its own release.

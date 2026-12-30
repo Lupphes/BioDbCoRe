@@ -1,0 +1,61 @@
+# Spec Delta
+
+## Purpose
+
+Finds data items of one kind for an organism or an accession, and shows source, size, format and checksum before anything is downloaded.
+
+## ADDED Requirements
+
+### Requirement: Find by organism
+The system SHALL accept a kind and either an organism name or a taxonomy id, and return the matching items from every installed source of that kind.
+
+#### Scenario: Name resolves to one taxon
+- **WHEN** the user finds `genome` for the organism name "Saccharomyces cerevisiae"
+- **THEN** the search uses taxonomy id 4932 and the answer names that id
+
+#### Scenario: Name matches several taxa
+- **WHEN** an organism name matches more than one taxon
+- **THEN** the answer lists the candidate taxa with their ids and returns no items
+
+#### Scenario: Unknown organism
+- **WHEN** no taxon matches the name or the id
+- **THEN** the answer is an "unknown organism" error
+
+### Requirement: Find by accession
+The system SHALL select the source from the accession pattern and return that one item.
+
+#### Scenario: Known accession
+- **WHEN** the user finds `ERZ290008`
+- **THEN** the answer is the item `ena-variants:ERZ290008` with its VCF file
+
+#### Scenario: Unknown accession pattern
+- **WHEN** no installed source accepts the accession pattern
+- **THEN** the answer is an "unknown accession" error
+
+### Requirement: Preview without download
+Each item in an answer SHALL list its files with URL, size when the source gives it, format, and whether a checksum exists. Find SHALL download no data file.
+
+#### Scenario: Preview of a VCF item
+- **WHEN** the user finds `ERZ290008`
+- **THEN** the file shows 3,539 bytes, format `vcf.gz` and checksum `md5`, and no file is written
+
+### Requirement: Nothing found is an answer
+When no source has an item, the system SHALL return zero items with a message that names the kind, the organism and the sources searched, and SHALL NOT report an error.
+
+#### Scenario: No VCF for E. coli
+- **WHEN** the user finds `variants` for taxonomy id 562
+- **THEN** the answer has zero items, the CLI exits 0 and prints `No variants found for Escherichia coli (562) in ena-variants.`
+
+### Requirement: One failing source does not hide the others
+When one source fails, the answer SHALL hold the items of the other sources and a warning that names the failed source.
+
+#### Scenario: Source timeout
+- **WHEN** one of two sources of a kind times out after its retries
+- **THEN** the answer holds the other source's items and a warning that names the failed source
+
+### Requirement: Results are limited and deterministic
+The system SHALL return at most `max_results` items (default 10) with the total count, in the same order for the same remote data.
+
+#### Scenario: Same query twice
+- **WHEN** the same find runs twice without a change in the remote data
+- **THEN** both answers list the same items in the same order

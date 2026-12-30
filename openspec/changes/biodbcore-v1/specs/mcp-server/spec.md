@@ -1,0 +1,49 @@
+# Spec Delta
+
+## Purpose
+
+Exposes the find, fetch and BLAST functions of the core as MCP tools over stdio, so that an AI client can find and download biological data files.
+
+## ADDED Requirements
+
+### Requirement: Stdio server with a clean stdout
+`biodbcore serve` SHALL start an MCP server over stdio and SHALL write only MCP protocol messages to stdout. Logs and progress SHALL go to stderr.
+
+#### Scenario: Real stdio session
+- **WHEN** a client sends `initialize`, `tools/list` and a `find_data` call over stdio
+- **THEN** every stdout line parses as a JSON-RPC message
+
+### Requirement: Tool set
+The server SHALL list the tools `find_data`, `fetch_data` and `list_sources`, and `blast_local` from release 1.0.0, with the descriptions in `design.md`.
+
+#### Scenario: Tool list
+- **WHEN** a client calls `tools/list` on release 0.4.0
+- **THEN** the answer holds exactly `find_data`, `fetch_data` and `list_sources`
+
+### Requirement: Results hold metadata, never file content
+Tool results SHALL hold items, paths, sizes, checks and hits. They SHALL NOT hold data file content, and SHALL cut text from a source to 200 characters.
+
+#### Scenario: Fetch result
+- **WHEN** `fetch_data` succeeds for `ena-variants:ERZ290008`
+- **THEN** the result holds the file path and the record, and no VCF line
+
+### Requirement: Writes stay in the data folder
+The server SHALL write only below the data folder (`BIODBCORE_DATA_DIR`), and SHALL refuse a path argument that leaves it.
+
+#### Scenario: Path escape
+- **WHEN** a client calls `fetch_data` with the subfolder `../outside`
+- **THEN** the call fails with "path outside the data folder" and nothing is written
+
+### Requirement: Progress and resume for long downloads
+`fetch_data` SHALL send progress notifications, and a repeat call after a client timeout SHALL resume the `.part` file.
+
+#### Scenario: Client gives up
+- **WHEN** the client cancels a `fetch_data` call and calls it again
+- **THEN** the second call resumes from the size of the `.part` file
+
+### Requirement: Errors the model can read
+Expected failures (nothing found, size limit, unknown organism, checksum mismatch) SHALL return a tool error with the same text as the CLI.
+
+#### Scenario: Size limit
+- **WHEN** `fetch_data` is called for an item above `max_bytes`
+- **THEN** the tool error shows the size and the `max_bytes` argument

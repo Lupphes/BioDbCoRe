@@ -1,0 +1,83 @@
+# Spec Delta
+
+## Purpose
+
+Downloads the files of one item into the data folder so that a file at its final path is always complete and checked, and records where it came from.
+
+## ADDED Requirements
+
+### Requirement: Size limit before download
+Fetch SHALL refuse an item whose known total size is above the size limit (default 2 GB, setting `BIODBCORE_MAX_BYTES`, flag `--max_bytes`) before it downloads a byte, and SHALL stop a download of unknown size when it passes the limit.
+
+#### Scenario: Large run refused
+- **WHEN** the user fetches an item of 41.2 GB with the default limit
+- **THEN** no file is written and the message shows the size and the `--max_bytes` flag
+
+#### Scenario: Unknown size passes the limit
+- **WHEN** a file without a known size passes the limit during download
+- **THEN** the download stops, the partial file is deleted and the fetch fails
+
+### Requirement: Only complete files reach the final path
+Fetch SHALL write to `<file>.part` and rename it to the final name only after the checks pass.
+
+#### Scenario: Interrupted download
+- **WHEN** the process is killed during a download
+- **THEN** no file exists at the final path and the `.part` file holds the bytes received
+
+### Requirement: Resume a partial file
+Fetch SHALL continue a `.part` file with an HTTP range request, and SHALL start again from byte 0 when the source does not answer with HTTP 206.
+
+#### Scenario: Resume after kill
+- **WHEN** a fetch is killed and the same fetch runs again
+- **THEN** the download continues from the size of the `.part` file and the final MD5 matches the source
+
+#### Scenario: Source without resume
+- **WHEN** the source answers a range request with HTTP 200
+- **THEN** fetch writes the file again from byte 0
+
+### Requirement: Check each file
+Fetch SHALL compare the MD5 when the source gives one, the size when the source gives it, and test gzip files when no MD5 exists. A failed check SHALL delete the `.part` file and fail the fetch.
+
+#### Scenario: Checksum mismatch
+- **WHEN** the downloaded bytes do not match the source MD5
+- **THEN** the `.part` file is deleted, no final file exists, and the message shows the expected and the actual MD5
+
+#### Scenario: Source without checksum
+- **WHEN** the source gives no MD5 for a `.gz` file
+- **THEN** fetch tests the gzip stream and the record says `check: gzip`
+
+### Requirement: Source record per file
+Fetch SHALL write `<file>.biodbcore.json` next to each data file with the item, source, accession, URL, bytes, expected and actual MD5, the check done, the UTC time, the BioDbCoRe version and the query.
+
+#### Scenario: Record after fetch
+- **WHEN** a fetch of `ena-variants:ERZ290008` succeeds
+- **THEN** the record holds `md5_expected` and `md5_actual` with the same value and `check: md5`
+
+### Requirement: Repeat fetch does not download again
+Fetch SHALL skip a file whose record matches the item and whose size matches, and SHALL check a final file without a record before it uses it.
+
+#### Scenario: Second fetch
+- **WHEN** the same fetch runs twice
+- **THEN** the second run sends no data request and reports the file as already present
+
+#### Scenario: File from version 0.1.x
+- **WHEN** a final file exists without a record and its MD5 does not match the source
+- **THEN** fetch downloads it again
+
+### Requirement: One writer per file
+Fetch SHALL hold a lock on each `.part` file, and a second fetch of the same file SHALL fail at once with "already downloading".
+
+#### Scenario: Two fetches at once
+- **WHEN** two processes fetch the same file at the same time
+- **THEN** one downloads it and the other fails with "already downloading"
+
+### Requirement: Polite requests
+Every request SHALL have a connect timeout of 10 s and a read timeout of 60 s, use the client name `biodbcore/<version>`, stay under the published rate limit of its host, and retry HTTP 429, HTTP 5xx and timeouts at most 3 times.
+
+#### Scenario: Rate limited
+- **WHEN** a source answers HTTP 429 with `Retry-After: 2`
+- **THEN** the request waits 2 s and tries again
+
+#### Scenario: No personal data
+- **WHEN** any request is sent
+- **THEN** it holds no user name or email address, and holds `NCBI_API_KEY` only for NCBI hosts when the user sets it
