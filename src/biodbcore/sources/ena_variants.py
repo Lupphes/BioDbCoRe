@@ -1,6 +1,7 @@
 from ..accessions import VARIANTS, matches
+from ..errors import SourceError
 from ..model import Item, Kind, SourceAnswer
-from .ena import PORTAL, count, remote_files, search
+from .ena import PORTAL, count, remote_files, search, search_counted
 
 VARIATION = 'analysis_type="SEQUENCE_VARIATION"'
 FIELDS = (
@@ -34,11 +35,24 @@ class EnaVariants:
             text = f'study_accession="{query.accession}" AND {VARIATION}'
         else:
             text = f"tax_tree({query.organism.taxonomy_id}) AND {VARIATION}"
-            if count(client, self.portal, "analysis", text) == 0:
+            expected = count(client, self.portal, "analysis", text)
+            if expected == 0:
                 return SourceAnswer([], 0)
-        items = [item for item in map(self._item, search(client, self.portal, "analysis", text, FIELDS)) if item]
+            return self._answer(search_counted(client, self.portal, "analysis", text, FIELDS, expected), limit)
+        return self._answer(search(client, self.portal, "analysis", text, FIELDS), limit)
+
+    def _answer(self, rows, limit):
+        items, notes = [], []
+        for row in rows:
+            try:
+                item = self._item(row)
+            except SourceError as error:
+                notes.append(f"{row.get('analysis_accession')} is left out: {error}")
+                continue
+            if item:
+                items.append(item)
         items.sort(key=lambda item: item.accession)
-        return SourceAnswer(items[:limit], len(items))
+        return SourceAnswer(items[:limit], len(items), notes)
 
     def _item(self, row):
         files = remote_files(row, "submitted_ftp", "submitted_bytes", "submitted_md5")

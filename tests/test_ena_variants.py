@@ -67,3 +67,14 @@ def test_accepts():
     source = EnaVariants()
     assert source.accepts("ERZ290008") and source.accepts("PRJEB13488")
     assert not source.accepts("SRR1")
+
+
+def test_analysis_with_bad_file_metadata_is_left_out_with_a_note(server):
+    header, first, second, *_ = saved("ena/variants-4932.tsv").strip().splitlines()
+    columns = header.split("\t")
+    broken = second.split("\t")
+    broken[columns.index("submitted_md5")] = "aa;bb;cc;dd;ee;ff"
+    answer = find(server, "\n".join([header, first, "\t".join(broken)]) + "\n", Query(kind=Kind.VARIANTS, organism=Organism(4932, "S")))
+    accession = broken[columns.index("analysis_accession")]
+    assert [i.accession for i in answer.items] == [first.split("\t")[columns.index("analysis_accession")]]
+    assert answer.notes[0].startswith(f"{accession} is left out: ENA lists ")

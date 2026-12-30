@@ -3,9 +3,9 @@ import math
 from importlib.resources import files
 
 from ..accessions import RUN, matches
-from ..errors import UsageError
+from ..errors import SourceError, UsageError
 from ..model import Item, Kind, SourceAnswer
-from .ena import PORTAL, count, remote_files, search
+from .ena import PORTAL, count, remote_files, search, search_counted
 
 DETAIL_BATCH = 50
 MAX_RUNS = 500_000
@@ -62,13 +62,21 @@ class EnaReads:
             )
         if total == 0:
             return SourceAnswer([], 0)
-        ranked = sorted(search(client, self.portal, "read_run", text, RANK_FIELDS), key=rank_key)
+        ranked = sorted(search_counted(client, self.portal, "read_run", text, RANK_FIELDS, total), key=rank_key)
         top = [row["run_accession"] for row in ranked[:limit]]
         rows = {}
         for start in range(0, len(top), DETAIL_BATCH):
             wanted = " OR ".join(f'run_accession="{accession}"' for accession in top[start : start + DETAIL_BATCH])
             rows |= {row["run_accession"]: row for row in search(client, self.portal, "read_run", wanted, FIELDS)}
-        return SourceAnswer([self._item(rows[a]) for a in top if a in rows], len(ranked))
+        items, notes = [], []
+        for accession in top:
+            try:
+                if accession not in rows:
+                    raise SourceError("ENA gave no details for it.")
+                items.append(self._item(rows[accession]))
+            except SourceError as error:
+                notes.append(f"{accession} is left out: {error}")
+        return SourceAnswer(items, len(ranked), notes)
 
     def query_text(self, taxonomy_id, filters):
         parts = [f"tax_tree({taxonomy_id})" if filters.get("include_subtaxa") else f"tax_eq({taxonomy_id})"]

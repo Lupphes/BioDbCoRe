@@ -1,5 +1,4 @@
-import csv
-import io
+from urllib.parse import quote
 
 from ..errors import SourceError
 from ..model import RemoteFile
@@ -19,7 +18,19 @@ def search(client, portal, result, query, fields, limit=0):
     if response.status_code == 204:
         return []
     _raise_for(response, query)
-    return list(csv.DictReader(io.StringIO(response.text), delimiter="\t"))
+    lines = response.text.splitlines()
+    if not lines:
+        return []
+    header = lines[0].split("\t")
+    return [dict(zip(header, line.split("\t"))) for line in lines[1:] if line]
+
+
+def search_counted(client, portal, result, query, fields, expected):
+    for _ in range(2):
+        rows = search(client, portal, result, query, fields)
+        if len(rows) >= expected:
+            return rows
+    raise SourceError(f"ENA returned {len(rows):,} of {expected:,} rows for the query {query}. Try again later.")
 
 
 def remote_files(row, url_field, bytes_field, md5_field):
@@ -32,8 +43,8 @@ def remote_files(row, url_field, bytes_field, md5_field):
         )
     files = []
     for index, path in enumerate(urls):
-        url = path if path.startswith(("http://", "https://")) else f"https://{path}"
-        name = url.rsplit("/", 1)[1]
+        url = path if path.startswith(("http://", "https://")) else f"https://{quote(path, safe='/')}"
+        name = path.rsplit("/", 1)[1]
         size = sizes[index] if index < len(sizes) else ""
         md5 = digests[index] if index < len(digests) else ""
         files.append(RemoteFile(url, name, int(size) if size.isdigit() else None, md5 or None, _format(name)))

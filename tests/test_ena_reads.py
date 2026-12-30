@@ -4,7 +4,7 @@ import random
 
 import pytest
 
-from biodbcore.errors import UsageError
+from biodbcore.errors import SourceError, UsageError
 from biodbcore.http import Client
 from biodbcore.model import Kind, Organism, Query
 from biodbcore.sources.ena_reads import EnaReads
@@ -169,3 +169,23 @@ def test_details_are_asked_in_batches_of_50(server):
     detail_queries = [q for q in queries(server, "/ena/search") if q.startswith("run_accession=")]
     assert [q.count("run_accession=") for q in detail_queries] == [50, 50, 20]
     assert [i.accession for i in answer.items] == [f"SRR{n:07d}" for n in range(120, 0, -1)]
+
+
+def test_run_list_shorter_than_the_count_is_asked_again_then_an_error(server):
+    serve(server, saved("ena/reads-4932-ls454-rank.tsv"), count=50)
+    with pytest.raises(SourceError, match=r"^ENA returned 44 of 50 rows for the query tax_eq\(4932\)\. Try again later\.$"):
+        find(server)
+    assert len([r for r in server.requests if r["path"] == "/ena/search"]) == 2
+
+
+def test_run_without_details_is_left_out_with_a_note(server):
+    table = [
+        {"run_accession": f"SRR{n}", "library_strategy": "WGS", "instrument_platform": "ILLUMINA", "base_count": str(n)}
+        for n in (1, 2, 3)
+    ]
+    serve(server, tsv(table))
+    search = server.routes["/ena/search"].handler
+    server.routes["/ena/search"].handler = lambda q: tsv(rows(search(q))[1:]) if q["fields"] != RANK_FIELDS else search(q)
+    answer = find(server, limit=3)
+    assert [i.accession for i in answer.items] == ["SRR2", "SRR1"]
+    assert answer.notes == ["SRR3 is left out: ENA gave no details for it."]
