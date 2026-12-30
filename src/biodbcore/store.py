@@ -1,13 +1,16 @@
 import json
+import logging
 import os
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
 from . import __version__
-from .download import download, md5_of
+from .download import download, format_bytes, md5_of
 
 RECORD_SUFFIX = ".biodbcore.json"
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -49,6 +52,8 @@ def fetch_file(client, item, remote, final, max_bytes=None, query=None):
             write_record(final, record)
             return FileOutcome(final, "checked", record)
         final.unlink()
+    size = format_bytes(remote.bytes) if remote.bytes is not None else "unknown size"
+    log.info("Downloading %s (%s)", remote.name, size)
     result = download(client, remote, final, max_bytes=max_bytes)
     record = _record(item, remote, result.bytes, result.md5_actual, result.check, query)
     write_record(final, record)

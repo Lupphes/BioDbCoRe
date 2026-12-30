@@ -72,3 +72,15 @@ def test_item_id_and_sizes():
     assert item.to_dict()["details"]["base_count"] == 7
     unknown = Item("x", "1", Kind.READS, "t", (RemoteFile("u", "a", None, None, "x"),))
     assert unknown.total_bytes is None
+
+
+def test_cli_lists_and_asks_the_test_plugin(install):
+    install("good", "biodbcore-testplugin")
+    install("broken", "biodbcore-brokenplugin")
+    listed_run = subprocess.run(["biodbcore", "sources"], capture_output=True, text=True)
+    assert listed_run.returncode == 0
+    assert "test-genomes" in listed_run.stdout and "ncbi-genomes" in listed_run.stdout
+    assert listed_run.stderr.count("broken-source") == 1
+    found = subprocess.run(["biodbcore", "find", "TEST_1", "--json"], capture_output=True, text=True)
+    assert found.returncode == 0
+    assert json.loads(found.stdout)["items"][0]["id"] == "test-genomes:TEST_1"

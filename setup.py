@@ -18,6 +18,7 @@ setup(
         "filelock>=3.13",
     ],
     entry_points={
+        "console_scripts": ["biodbcore = biodbcore.cli:main"],
         "biodbcore.sources": [
             "ncbi-genomes = biodbcore.sources.ncbi_genomes:NcbiGenomes",
             "ena-reads = biodbcore.sources.ena_reads:EnaReads",

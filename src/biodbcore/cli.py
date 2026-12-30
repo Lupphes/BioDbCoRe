@@ -1,0 +1,157 @@
+import argparse
+import json
+import logging
+import sys
+
+from . import __version__, core
+from .download import format_bytes
+from .errors import BioDbCoReError
+from .model import Kind
+
+STATUS_TEXT = {"downloaded": "downloaded", "checked": "checked", "present": "already present"}
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(prog="biodbcore", description="Find and fetch biological data files.")
+    parser.add_argument("--version", action="version", version=f"biodbcore {__version__}")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    find = commands.add_parser("find", help="find data items for an organism or an accession")
+    find.add_argument("accession_argument", nargs="?", metavar="ACCESSION", help="an accession, for example GCF_000146045.2")
+    find.add_argument("--kind", choices=[k.value for k in Kind])
+    find.add_argument("--organism", help="scientific name, for example 'Saccharomyces cerevisiae'")
+    find.add_argument("--taxonomy_id", type=int)
+    find.add_argument("--accession")
+    find.add_argument("--max_results", type=int, default=core.DEFAULT_MAX_RESULTS)
+    find.add_argument("--include_subtaxa", action="store_true", help="reads: also search the subtaxa")
+    find.add_argument("--instrument_platform", help="reads: ENA platform name, for example ILLUMINA or pacbio")
+    find.add_argument("--library_strategy", help="reads: ENA strategy name, for example WGS")
+    find.add_argument("--minimum_coverage", type=float, help="reads: needs --genome_size_ungapped")
+    find.add_argument("--maximum_coverage", type=float, help="reads: needs --genome_size_ungapped")
+    find.add_argument("--genome_size_ungapped", type=int, help="reads: genome size in bases for the coverage filter")
+    find.add_argument("--json", action="store_true", help="write the result as JSON")
+
+    fetch = commands.add_parser("fetch", help="download the files of one item")
+    fetch.add_argument("item", help="an item id from find, for example ncbi-genomes:GCF_000146045.2")
+    fetch.add_argument("--outdir", help="data folder (default: BIODBCORE_DATA_DIR)")
+    fetch.add_argument("--max_bytes", help="size limit, for example 500MB (default: BIODBCORE_MAX_BYTES or 2GB)")
+    fetch.add_argument("--json", action="store_true", help="write the result as JSON")
+
+    sources = commands.add_parser("sources", help="list the installed sources")
+    sources.add_argument("--json", action="store_true", help="write the result as JSON")
+    return parser
+
+
+def main(argv=None, *, client=None, sources=None, resolver=None):
+    args = build_parser().parse_args(argv)
+    _configure_logging()
+    try:
+        if args.command == "find":
+            return _find(args, client, sources, resolver)
+        if args.command == "fetch":
+            return _fetch(args, client, sources)
+        return _sources(args, sources)
+    except BioDbCoReError as error:
+        print(error, file=sys.stderr)
+        return error.exit_code
+    except KeyboardInterrupt:
+        print("Stopped. A partial file stays as .part and the next fetch resumes it.", file=sys.stderr)
+        return 130
+
+
+def _find(args, client, sources, resolver):
+    filters = {
+        key: getattr(args, key)
+        for key in (
+            "include_subtaxa",
+            "instrument_platform",
+            "library_strategy",
+            "minimum_coverage",
+            "maximum_coverage",
+            "genome_size_ungapped",
+        )
+        if getattr(args, key) not in (None, False)
+    }
+    result = core.find(
+        kind=args.kind,
+        organism=args.organism,
+        taxonomy_id=args.taxonomy_id,
+        accession=args.accession or args.accession_argument,
+        filters=filters,
+        max_results=args.max_results,
+        client=client,
+        sources=sources,
+        resolver=resolver,
+    )
+    for warning in result.warnings:
+        print(f"Warning: {warning}", file=sys.stderr)
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+    elif result.candidates:
+        print(_table(["TAXONOMY_ID", "NAME", "RANK"], [[str(c.taxonomy_id), c.name, c.rank or ""] for c in result.candidates]))
+    elif not result.items:
+        print(result.message)
+    else:
+        _print_items(result)
+    if result.candidates:
+        print(result.message, file=sys.stderr)
+        return 2
+    return 0
+
+
+def _print_items(result):
+    for note in result.notes:
+        print(note)
+    rows = []
+    for item in result.items:
+        size = item.total_bytes
+        checksum = "md5" if item.files and all(f.md5 for f in item.files) else "none"
+        name = f"{item.id} {item.label}" if item.label else item.id
+        rows.append([name, "yes" if item.reference else "no", str(len(item.files)), format_bytes(size) if size is not None else "unknown", checksum])
+    print(_table(["ITEM", "REFERENCE", "FILES", "SIZE", "CHECKSUM"], rows, widths=[None, 11, 7, 10]))
+    if result.total > len(result.items):
+        print(f"Showing {len(result.items)} of {result.total:,} items. Add --max_results for more.")
+    print(f"Fetch with: biodbcore fetch {result.items[0].id} --outdir <folder>")
+
+
+def _fetch(args, client, sources):
+    result = core.fetch(args.item, outdir=args.outdir, max_bytes=args.max_bytes, client=client, sources=sources)
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+        return 0
+    for outcome in result.files:
+        print(f"{STATUS_TEXT[outcome.status]:<16} {outcome.path}  {outcome.record['check']}")
+    return 0
+
+
+def _sources(args, sources):
+    listed = core.list_sources(sources)
+    if args.json:
+        print(json.dumps(listed, indent=2))
+    else:
+        print(_table(["NAME", "KIND"], [[s["name"], s["kind"]] for s in listed]))
+    return 0
+
+
+def _table(header, rows, widths=None):
+    widths = list(widths or [])
+    widths += [None] * (len(header) - len(widths))
+    lines = []
+    for index in range(len(header) - 1):
+        if widths[index] is None:
+            widths[index] = max(len(row[index]) for row in [header, *rows]) + 2
+    for row in [header, *rows]:
+        cells = [cell.ljust(widths[i]) for i, cell in enumerate(row[:-1])] + [row[-1]]
+        lines.append("".join(cells).rstrip())
+    return "\n".join(lines)
+
+
+def _configure_logging():
+    logger = logging.getLogger("biodbcore")
+    for old in list(logger.handlers):
+        logger.removeHandler(old)
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setFormatter(logging.Formatter("%(message)s"))
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
