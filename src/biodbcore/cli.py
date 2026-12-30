@@ -6,7 +6,7 @@ import sys
 from . import __version__, core
 from .accessions import GENOME, RUN, VARIANTS, matches
 from .download import format_bytes
-from .errors import BioDbCoReError, UsageError
+from .errors import BioDbCoReError, UsageError, write_failure
 from .model import Kind
 
 STATUS_TEXT = {"downloaded": "downloaded", "checked": "checked", "present": "already present"}
@@ -70,7 +70,7 @@ def main(argv=None, *, client=None, sources=None, resolver=None):
         print(error, file=sys.stderr)
         return error.exit_code
     except OSError as error:
-        print(f"Cannot write {error.filename or 'a file'}: {error.strerror or error}.", file=sys.stderr)
+        print(write_failure(error), file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         print("Stopped. A partial file stays as .part and the next fetch resumes it.", file=sys.stderr)

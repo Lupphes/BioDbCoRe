@@ -1,5 +1,5 @@
 from . import core, registry
-from .errors import UsageError
+from .errors import FetchError, UsageError, write_failure
 
 FIND_DESCRIPTION = (
     "Find biological data files (genome, reads, variants) for an organism or an accession. "
@@ -31,7 +31,10 @@ def find_data(kind=None, organism=None, taxonomy_id=None, accession=None, filter
 
 
 def fetch_data(item, subfolder=None, max_bytes=None, progress=None, **context):
-    result = core.fetch(item, max_bytes=max_bytes, subfolder=subfolder, progress=progress, **context)
+    try:
+        result = core.fetch(item, max_bytes=max_bytes, subfolder=subfolder, progress=progress, **context)
+    except OSError as error:
+        raise FetchError(write_failure(error)) from error
     data = result.to_dict()
     data["item"] = _clip_item(data["item"])
     return data

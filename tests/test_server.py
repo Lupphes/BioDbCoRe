@@ -66,6 +66,16 @@ def test_tool_names_and_descriptions():
     }
 
 
+def test_unwritable_data_folder_gives_the_cli_text(server, tmp_path, monkeypatch):
+    blocker = tmp_path / "afile"
+    blocker.write_text("")
+    monkeypatch.setenv("BIODBCORE_DATA_DIR", str(blocker / "sub"))
+    serve_erz(server)
+    result = call(local_server(server), "fetch_data", {"item": "ena-variants:ERZ290008"})
+    assert result.is_error
+    assert text_of(result) == f"Cannot write {blocker / 'sub' / 'variants' / 'ERZ290008'}: Not a directory."
+
+
 def test_find_data_by_accession(server):
     serve_erz(server)
     result = call(local_server(server), "find_data", {"accession": "ERZ290008"})

@@ -107,3 +107,12 @@ def test_arguments_outside_the_schema_are_not_passed_on(universe, server):
     serve_erz(server)
     result = tool.run({"accession": "ERZ290008", "sources": "nope", "organism": None})
     assert result["status"] == "success"
+
+
+def test_unwritable_data_folder_gives_the_cli_text(universe, server, tmp_path, monkeypatch):
+    blocker = tmp_path / "afile"
+    blocker.write_text("")
+    monkeypatch.setenv("BIODBCORE_DATA_DIR", str(blocker / "sub"))
+    serve_erz(server)
+    result = run(universe, "BioDbCoRe_fetch_data", item="ena-variants:ERZ290008")
+    assert result == {"error": f"Cannot write {blocker / 'sub' / 'variants' / 'ERZ290008'}: Not a directory."}

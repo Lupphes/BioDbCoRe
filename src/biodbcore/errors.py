@@ -12,3 +12,7 @@ class FetchError(BioDbCoReError):
 
 class SourceError(BioDbCoReError):
     exit_code = 1
+
+
+def write_failure(error):
+    return f"Cannot write {error.filename or 'a file'}: {error.strerror or error}."
