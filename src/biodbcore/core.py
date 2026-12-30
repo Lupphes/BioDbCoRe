@@ -130,14 +130,30 @@ def _check_read_filters(filters):
 
 
 def _find_accession(accession, kind, available, client, max_results):
-    source = route(accession, sorted(available, key=lambda s: s.name))
-    if kind is not None and str(kind) != source.kind:
-        raise UsageError(f"{accession} is {source.kind} data, not {kind}.")
-    answer = source.find(Query(kind=source.kind, accession=accession), client, max_results)
-    result = FindResult(str(source.kind), accession=accession, items=answer.items, total=answer.total)
-    result.searched, result.notes = [source.name], answer.notes
-    if not answer.items:
-        result.message = f"Nothing found for {accession} in {source.name}."
+    order = list(Kind)
+    accepting = sorted((s for s in available if s.accepts(accession)), key=lambda s: (order.index(s.kind), s.name))
+    if not accepting:
+        route(accession, [])
+    asked = accepting if kind is None else [s for s in accepting if s.kind == str(kind)]
+    if not asked:
+        kinds = " or ".join(dict.fromkeys(str(s.kind) for s in accepting))
+        raise UsageError(f"{accession} is {kinds} data, not {kind}.")
+    kinds = {str(s.kind) for s in asked}
+    result = FindResult(kinds.pop() if len(kinds) == 1 else None, accession=accession, searched=[s.name for s in asked])
+    for source in asked:
+        try:
+            answer = source.find(Query(kind=source.kind, accession=accession), client, max_results)
+        except SourceError as error:
+            result.warnings.append(f"{source.name} failed: {error}")
+            continue
+        result.items.extend(answer.items)
+        result.total += answer.total
+        result.notes.extend(answer.notes)
+    if len(result.warnings) == len(asked):
+        raise SourceError("\n".join(result.warnings))
+    result.items = result.items[:max_results]
+    if not result.items:
+        result.message = f"Nothing found for {accession} in {', '.join(result.searched)}."
     return result
 
 

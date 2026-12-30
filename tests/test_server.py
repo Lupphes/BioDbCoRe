@@ -280,6 +280,15 @@ def test_nothing_found_keeps_the_warnings_of_failed_sources(monkeypatch):
     assert str(error.value) == "Warning: h failed: h is down\nNo genome found for X in g, h."
 
 
+def test_nothing_found_keeps_the_notes_of_the_sources(monkeypatch):
+    note = "UniProt lists no reviewed proteins for taxonomy id 562."
+    found = core.FindResult("protein", searched=["uniprot"], notes=[note], message="No protein found for X in uniprot.")
+    monkeypatch.setattr(core, "find", lambda **arguments: found)
+    with pytest.raises(UsageError) as error:
+        toolset.find_data(kind="protein", organism="X")
+    assert str(error.value) == f"{note}\nNo protein found for X in uniprot."
+
+
 def test_max_results_may_be_null(server):
     serve_erz(server)
     result = call(local_server(server), "find_data", {"accession": "ERZ290008", "max_results": None})

@@ -126,6 +126,41 @@ def test_accession_routes_to_its_source():
     assert genomes.queries == []
 
 
+def test_accession_asks_every_source_that_accepts_it():
+    proteins = Stub("uniprot", Kind.PROTEIN, [item("uniprot", "P1", Kind.PROTEIN)], prefix="P")
+    models = Stub("alphafold", Kind.STRUCTURE, [item("alphafold", "P1", Kind.STRUCTURE)], prefix="P")
+    entries = Stub("rcsb", Kind.STRUCTURE, [item("rcsb", "P1", Kind.STRUCTURE)], prefix="P")
+    result = find(entries, models, proteins, accession="P1")
+    assert [i.id for i in result.items] == ["uniprot:P1", "alphafold:P1", "rcsb:P1"]
+    assert (result.kind, result.searched, result.total) == (None, ["uniprot", "alphafold", "rcsb"], 3)
+    structures = find(entries, models, proteins, accession="P1", kind="structure")
+    assert [i.id for i in structures.items] == ["alphafold:P1", "rcsb:P1"]
+    assert structures.kind == "structure" and len(proteins.queries) == 1
+
+
+def test_accession_of_another_kind_names_the_kinds():
+    proteins = Stub("uniprot", Kind.PROTEIN, prefix="P")
+    models = Stub("alphafold", Kind.STRUCTURE, prefix="P")
+    with pytest.raises(UsageError) as error:
+        find(proteins, models, accession="P1", kind="genome")
+    assert str(error.value) == "P1 is protein or structure data, not genome."
+
+
+def test_accession_keeps_the_answers_when_one_source_fails():
+    proteins = Stub("uniprot", Kind.PROTEIN, [item("uniprot", "P1", Kind.PROTEIN)], prefix="P")
+    entries = Stub("rcsb", Kind.STRUCTURE, prefix="P", error=SourceError("rcsb is down"))
+    result = find(proteins, entries, accession="P1")
+    assert [i.id for i in result.items] == ["uniprot:P1"]
+    assert result.warnings == ["rcsb failed: rcsb is down"]
+    with pytest.raises(SourceError, match="rcsb failed: rcsb is down"):
+        find(entries, accession="P1")
+
+
+def test_accession_without_items_in_several_sources():
+    result = find(Stub("uniprot", Kind.PROTEIN, prefix="P"), Stub("rcsb", Kind.STRUCTURE, prefix="P"), accession="P404")
+    assert result.message == "Nothing found for P404 in uniprot, rcsb."
+
+
 def test_unknown_accession():
     with pytest.raises(UsageError, match="Unknown accession: Q1"):
         find(Stub("g", Kind.GENOME), accession="Q1")
