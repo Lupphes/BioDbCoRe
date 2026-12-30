@@ -126,7 +126,7 @@ def fetch(item, outdir=None, max_bytes=None, *, client=None, sources=None):
     known = sum(f.bytes for f in pending if f.bytes is not None)
     if known > limit:
         raise UsageError(
-            f"Refused: {found.accession} has {len(pending)} files, {format_bytes(known)} in total. "
+            f"Refused: {found.accession} has {len(pending)} file{"" if len(pending) == 1 else "s"}, {format_bytes(known)} in total. "
             f"The limit is {format_bytes(limit)}.\nTo fetch it, add --max_bytes {_suggest(known)}."
         )
     outcomes = []

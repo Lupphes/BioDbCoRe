@@ -161,6 +161,14 @@ def test_size_limit_refuses_before_download(server, tmp_path):
     assert not (tmp_path / "reads").exists()
 
 
+def test_size_limit_message_for_one_file(server, tmp_path):
+    url = server.add("/x.fa.gz", BODY)
+    files = [RemoteFile(url, "x.fa.gz", 3_843_460, MD5, "fasta.gz")]
+    source = Stub("g", Kind.GENOME, [item("g", "X1", Kind.GENOME, files)])
+    with pytest.raises(UsageError, match=r"^Refused: X1 has 1 file, 3.8 MB in total. The limit is 1 MB."):
+        core.fetch("g:X1", outdir=tmp_path, max_bytes=1_000_000, client=CLIENT, sources=[source])
+
+
 def test_size_limit_setting(server, tmp_path, monkeypatch):
     url = server.add("/x.fa.gz", BODY)
     source = Stub("g", Kind.GENOME, [item("g", "X1", files=[RemoteFile(url, "x.fa.gz", len(BODY), MD5, "fa.gz")])])
