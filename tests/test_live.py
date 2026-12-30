@@ -1,3 +1,5 @@
+import gzip
+
 import pytest
 
 from biodbcore import core
@@ -62,6 +64,65 @@ def test_no_variants_for_e_coli(client):
     result = core.find(kind="variants", taxonomy_id=562, client=client)
     assert (result.items, result.warnings) == ([], [])
     assert result.message == "No variants found for Escherichia coli (562) in ena-variants."
+
+
+def residues(path):
+    columns, seen = [], set()
+    with gzip.open(path, "rt") as lines:
+        for line in lines:
+            if line.startswith("_atom_site."):
+                columns.append(line.strip().removeprefix("_atom_site."))
+            elif line.startswith(("ATOM ", "HETATM ")) and columns:
+                row = dict(zip(columns, line.split()))
+                if row["group_PDB"] == "ATOM":
+                    seen.add((row["label_asym_id"], row["label_seq_id"]))
+    return seen
+
+
+def test_p00330_has_348_residues(client, tmp_path, downloaded):
+    fetched = core.fetch("uniprot:P00330", outdir=tmp_path, client=client)
+    (outcome,) = fetched.files
+    fasta = gzip.decompress(outcome.path.read_bytes()).decode().splitlines()
+    assert fasta[0].startswith(">sp|P00330|ADH1_YEAST")
+    assert len("".join(fasta[1:])) == 348
+    assert (outcome.record["check"], outcome.record["checksum"]) == ("gzip", "none from source")
+    downloaded.append(outcome.record["bytes"])
+
+
+def test_reviewed_yeast_proteins_match_the_uniprot_count(client, tmp_path, downloaded):
+    result = core.find(kind="protein", taxonomy_id=559292, client=client)
+    (item,) = result.items
+    fetched = core.fetch(item.id, outdir=tmp_path, client=client)
+    (outcome,) = fetched.files
+    sequences = gzip.decompress(outcome.path.read_bytes()).count(b"\n>") + 1
+    assert sequences == item.details["proteins"] > 6000
+    downloaded.append(outcome.record["bytes"])
+
+
+def test_alphafold_model_of_p00330(client, tmp_path, downloaded):
+    result = core.find(kind="structure", accession="P00330", client=client)
+    ids = [item.id for item in result.items]
+    assert ids[0] == "alphafold:AF-P00330-F1" and "rcsb:4W6Z" in ids
+    fetched = core.fetch("alphafold:AF-P00330-F1", outdir=tmp_path, client=client)
+    (outcome,) = fetched.files
+    assert (outcome.record["check"], outcome.record["checksum"]) == ("gzip", "none from source")
+    assert len(residues(outcome.path)) == 348
+    downloaded.append(outcome.record["bytes"])
+
+
+def test_rcsb_entry_4w6z(client, tmp_path, downloaded):
+    fetched = core.fetch("rcsb:4W6Z", outdir=tmp_path, client=client)
+    (outcome,) = fetched.files
+    assert (outcome.record["check"], outcome.record["checksum"]) == ("gzip", "none from source")
+    assert len(residues(outcome.path)) > 1000
+    downloaded.append(outcome.record["bytes"])
+
+
+def test_unknown_protein_accession_and_organism_without_reviewed_proteins(client):
+    unknown = core.find(accession="A0A000ZZZ9", client=client)
+    assert unknown.message == "Nothing found for A0A000ZZZ9 in uniprot, alphafold, rcsb."
+    empty = core.find(kind="protein", taxonomy_id=1000, client=client)
+    assert empty.items == [] and empty.notes[0].startswith("UniProt lists no reviewed proteins for ")
 
 
 def test_mcp_stdio_client_finds_and_fetches_the_yeast_genome(tmp_path, downloaded):
