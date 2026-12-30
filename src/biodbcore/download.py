@@ -79,6 +79,9 @@ def _transfer_with_resume(client, remote, part, max_bytes, progress):
 def _transfer(client, remote, part, max_bytes, progress):
     digest = hashlib.md5()
     offset = part.stat().st_size if part.exists() else 0
+    if remote.bytes is None and max_bytes is not None and offset > max_bytes:
+        part.unlink()
+        raise _over_limit(remote, max_bytes)
     if offset:
         _hash_file(part, digest)
     headers = {"Accept-Encoding": remote.encoding} | ({"Range": f"bytes={offset}-"} if offset else {})
@@ -87,6 +90,9 @@ def _transfer(client, remote, part, max_bytes, progress):
     except SourceError as error:
         raise FetchError(str(error)) from None
     with response:
+        if response.headers.get("Content-Type", "").startswith("text/html"):
+            raise FetchError(f"{remote.url} answered with an HTML page, not the file {remote.name}.")
+        total = None
         if response.status_code == 416 and offset:
             if remote.bytes == offset:
                 return digest.hexdigest(), offset
@@ -95,6 +101,8 @@ def _transfer(client, remote, part, max_bytes, progress):
             if not response.headers.get("Content-Range", "").startswith(f"bytes {offset}-"):
                 return _start_again(client, remote, part, max_bytes, progress)
             mode = "ab"
+            announced = response.headers["Content-Range"].rpartition("/")[2]
+            total = int(announced) if announced.isdigit() else None
         elif response.status_code == 200:
             mode, offset, digest = "wb", 0, hashlib.md5()
         else:
@@ -113,15 +121,22 @@ def _transfer(client, remote, part, max_bytes, progress):
                 if remote.bytes is None and max_bytes is not None and size > max_bytes:
                     out.close()
                     part.unlink()
-                    raise SizeLimitError(
-                        f"{remote.name} passed the size limit of {format_bytes(max_bytes)} during download. "
-                        "The partial file is deleted."
-                    )
+                    raise _over_limit(remote, max_bytes)
                 out.write(chunk)
                 digest.update(chunk)
                 if progress:
                     progress(remote.name, size, remote.bytes)
+    if total is not None and size != total:
+        raise FetchError(
+            f"{remote.name} ended at {size} of {total} bytes. The partial file stays, and the next fetch resumes it."
+        )
     return digest.hexdigest(), size
+
+
+def _over_limit(remote, max_bytes):
+    return SizeLimitError(
+        f"{remote.name} passed the size limit of {format_bytes(max_bytes)} during download. The partial file is deleted."
+    )
 
 
 def _chunks_as_sent(response):

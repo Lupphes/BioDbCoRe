@@ -10,7 +10,8 @@ import time
 import pytest
 
 from biodbcore.download import download
-from biodbcore.errors import FetchError
+from biodbcore.download import part_path
+from biodbcore.errors import FetchError, SizeLimitError
 from biodbcore.http import Client
 from biodbcore.model import RemoteFile
 
@@ -240,3 +241,38 @@ def test_other_files_ask_for_identity_encoding(server, tmp_path):
     url = server.add("/f", BODY)
     download(client(), remote(url), tmp_path / "data.bin")
     assert server.data_requests("/f")[0]["headers"].get("Accept-Encoding") == "identity"
+
+
+def test_resume_that_ends_before_the_announced_total_keeps_the_part(server, tmp_path):
+    first, second = gzip.compress(b"a" * 10), gzip.compress(b"b" * 10)
+    total = len(first) + len(second) + 21
+    final = tmp_path / "model.cif.gz"
+    part_path(final).write_bytes(first)
+    server.add("/short", handler=lambda q: (206, second, {"Content-Range": f"bytes {len(first)}-{total - 1}/{total}"}))
+    file = RemoteFile(url=f"{server.url}/short", name="model.cif.gz", bytes=None, md5=None, format="cif.gz")
+    with pytest.raises(FetchError) as error:
+        download(client(), file, final)
+    assert str(error.value) == (
+        f"model.cif.gz ended at {len(first) + len(second)} of {total} bytes. The partial file stays, and the next fetch resumes it."
+    )
+    assert not final.exists() and part_path(final).stat().st_size == len(first) + len(second)
+
+
+def test_part_above_the_limit_is_refused_before_a_request(server, tmp_path):
+    final = tmp_path / "model.cif.gz"
+    part_path(final).write_bytes(gzip.compress(b"a" * 10))
+    server.add("/big", b"")
+    file = RemoteFile(url=f"{server.url}/big", name="model.cif.gz", bytes=None, md5=None, format="cif.gz")
+    with pytest.raises(SizeLimitError, match="model.cif.gz passed the size limit of 10 bytes during download"):
+        download(client(), file, final, max_bytes=10)
+    assert server.requests == [] and not part_path(final).exists()
+
+
+def test_html_page_is_not_saved_as_the_file(server, tmp_path):
+    page = gzip.compress(b"<html>Service unavailable</html>")
+    url = server.add("/page", page, headers={"Content-Type": "text/html; charset=utf-8", "Content-Encoding": "gzip"})
+    file = RemoteFile(url=url, name="model.cif.gz", bytes=None, md5=None, format="cif.gz", encoding="gzip")
+    with pytest.raises(FetchError) as error:
+        download(client(), file, tmp_path / "model.cif.gz")
+    assert str(error.value) == f"{url} answered with an HTML page, not the file model.cif.gz."
+    assert [p.name for p in tmp_path.iterdir()] == ["model.cif.gz.lock"]
