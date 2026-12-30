@@ -117,6 +117,7 @@ def _record(item, remote, size, digest, check, query):
         "md5_expected": remote.md5,
         "md5_actual": digest,
         "check": check,
+        "checksum": "md5 from source" if remote.md5 else "none from source",
         "fetched_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "biodbcore_version": __version__,
         "query": query,

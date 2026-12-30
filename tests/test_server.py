@@ -22,7 +22,8 @@ from conftest import saved
 VCF_PATH = "/ena-ftp/vol1/analysis/ERZ290/ERZ290008/WA_RM_2_T4.de_novo.vcf.gz"
 VCF_LINE = b"chrI\t100\t.\tA\tG\t50\tPASS\t.\n"
 RECORD_KEYS = {
-    "item", "source", "accession", "url", "bytes", "md5_expected", "md5_actual", "check", "fetched_at", "biodbcore_version", "query"
+    "item", "source", "accession", "url", "bytes", "md5_expected", "md5_actual", "check", "checksum", "fetched_at", "biodbcore_version",
+    "query",
 }
 
 

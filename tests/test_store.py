@@ -37,6 +37,7 @@ def test_record_fields_after_fetch(server, tmp_path):
     assert record["bytes"] == len(BODY)
     assert record["md5_expected"] == record["md5_actual"] == MD5
     assert record["check"] == "md5"
+    assert record["checksum"] == "md5 from source"
     assert record["fetched_at"].endswith("Z")
     assert record["biodbcore_version"] == biodbcore.__version__
     assert record["query"] == {"item": "ena-variants:ERZ1"}
@@ -170,3 +171,30 @@ def test_damaged_present_file_is_downloaded_again(server, tmp_path, caplog, with
     assert (outcome.status, final.read_bytes()) == ("downloaded", body)
     assert len(server.data_requests("/v.vcf.gz")) == 2
     assert f"v.vcf.gz changed on disk: its MD5 is not {digest}. Downloading it again." in caplog.text
+
+
+def test_record_says_when_the_source_gives_no_checksum(server, tmp_path):
+    body = gzip.compress(b">P1\nMSIP\n")
+    url = server.add("/p.fasta.gz", body)
+    remote = RemoteFile(url=url, name="p.fasta.gz", bytes=None, md5=None, format="fasta.gz")
+    item = Item("uniprot", "P1", Kind.PROTEIN, "t", (remote,))
+    final = tmp_path / "p.fasta.gz"
+    fetch_file(Client(rates={"127.0.0.1": 1000.0}), item, remote, final)
+    record = read_record(final)
+    assert (record["checksum"], record["check"], record["md5_expected"]) == ("none from source", "gzip", None)
+    assert record["md5_actual"] == hashlib.md5(body).hexdigest()
+
+
+def test_damaged_file_without_source_size_or_checksum_is_downloaded_again(server, tmp_path):
+    body = gzip.compress(os.urandom(50_000))
+    url = server.add("/m.cif.gz", body)
+    remote = RemoteFile(url=url, name="m.cif.gz", bytes=None, md5=None, format="cif.gz")
+    item = Item("alphafold", "AF-P1-F1", Kind.STRUCTURE, "t", (remote,))
+    client = Client(rates={"127.0.0.1": 1000.0})
+    final = tmp_path / "m.cif.gz"
+    fetch_file(client, item, remote, final)
+    assert fetch_file(client, item, remote, final).status == "present"
+    damage(final)
+    outcome = fetch_file(client, item, remote, final)
+    assert (outcome.status, final.read_bytes()) == ("downloaded", body)
+    assert len(server.data_requests("/m.cif.gz")) == 2
