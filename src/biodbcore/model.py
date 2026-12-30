@@ -7,6 +7,8 @@ class Kind(StrEnum):
     GENOME = "genome"
     READS = "reads"
     VARIANTS = "variants"
+    PROTEIN = "protein"
+    STRUCTURE = "structure"
 
 
 @dataclass(frozen=True)
