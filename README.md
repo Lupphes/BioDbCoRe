@@ -117,6 +117,44 @@ To fetch it, add --max_bytes 4MB.
 
 Set the limit with `--max_bytes` or with the environment variable `BIODBCORE_MAX_BYTES`, in bytes or with a unit (`500MB`, `2GB`).
 
+## Use it from an AI client (MCP)
+
+`biodbcore serve` runs an MCP server over stdio. It gives three tools:
+
+- `find_data`: finds items, as `find` does. It downloads nothing.
+- `fetch_data`: downloads the files of one item into the data folder, as `fetch` does. Its `subfolder` argument must stay inside the data folder. It sends progress, and a second call resumes a download that a client cancelled.
+- `list_sources`: lists the installed sources.
+
+The results hold items, paths, sizes and checks, never file content. A failure gives the same text as the CLI. Set the data folder with `BIODBCORE_DATA_DIR`; the size limit `BIODBCORE_MAX_BYTES` applies as well.
+
+Claude Code, with pip:
+
+```sh
+claude mcp add biodbcore -e BIODBCORE_DATA_DIR="$HOME/biodata" -- biodbcore serve
+```
+
+Claude Code, with Docker (`-i` keeps stdin open for the protocol):
+
+```sh
+claude mcp add biodbcore -- docker run -i --rm -v "$HOME/biodata:/data" luppo/biodbcore serve
+```
+
+Claude Desktop: add this to `claude_desktop_config.json`, with your own folder:
+
+```json
+{
+  "mcpServers": {
+    "biodbcore": {
+      "command": "biodbcore",
+      "args": ["serve"],
+      "env": {"BIODBCORE_DATA_DIR": "/Users/you/biodata"}
+    }
+  }
+}
+```
+
+For Docker, use `"command": "docker"` and `"args": ["run", "-i", "--rm", "-v", "/Users/you/biodata:/data", "luppo/biodbcore", "serve"]`.
+
 ## Sources
 
 ```console
