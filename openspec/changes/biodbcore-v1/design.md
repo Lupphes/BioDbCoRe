@@ -110,7 +110,7 @@ The owner confirms this table.
 | Organism has several reference genomes (*E. coli* 562 has 2) | `find` lists all, marked `reference`, lowest accession first. |
 | Organism has no reference genome | `find` says "no reference genome" and lists up to `--max_results` other assemblies. |
 | Taxonomy id of a strain (559292) | Datasets returns the reference of the strain. ⚠️ needs verification for other strains: one id was tested. |
-| Organism name matches several taxa | `find` returns the candidates with their ids and no items. |
+| Organism name matches several taxa | `find` returns the candidates with their ids and no items. The CLI exits 2. |
 | Unknown name or taxonomy id | Error "unknown organism", exit 2. |
 | Nothing of that kind for the organism (VCF for 562) | Zero items, exit 0, text `No variants found for Escherichia coli (562) in ena-variants.` |
 | Accession given (GCF_, SRR/ERR/DRR, ERZ, PRJEB, UniProt, PDB id) | The pattern selects the source. An accession that no source accepts gives "unknown accession", exit 2. |
@@ -126,7 +126,7 @@ The owner confirms this table.
 | Total size above the limit (default 2 GB) | `fetch` refuses before the first byte and shows the size and the flag, exit 2. |
 | Size unknown before download | Download stops when it passes the limit, exit 1. |
 | Two fetches of the same file at once | The second fails at once with "already downloading", exit 1. |
-| Source down, timeout, HTTP 5xx | Up to 3 tries with backoff. Then an error that names the source. Other sources in the same `find` still answer, with a warning. |
+| Source down, timeout, HTTP 5xx | 3 retries (4 tries) with backoff. Then an error that names the source. Other sources in the same `find` still answer, with a warning. When every source of the kind fails, `find` fails with exit 1. |
 | HTTP 429 | Wait for `Retry-After` (at most 60 s), then try again, at most 3 times. |
 | No data folder set (`fetch` without `--outdir` and without `BIODBCORE_DATA_DIR`, or `serve` without it) | Error that names both, exit 2. The server does not start. |
 | BLAST+ not installed | Error with the install command, exit 2. |

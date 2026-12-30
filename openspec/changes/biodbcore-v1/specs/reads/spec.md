@@ -26,7 +26,7 @@ The reads source SHALL accept only the `instrument_platform` and `library_strate
 
 #### Scenario: Model name
 - **WHEN** the user filters on `hiseq`
-- **THEN** the search fails before any request with the list of valid platform names
+- **THEN** the search fails before any request to ENA with the list of valid platform names
 
 ### Requirement: Coverage filter needs a genome size
 A coverage filter SHALL be sent to ENA as a base count range, and SHALL fail with a clear error when no genome size is known.
