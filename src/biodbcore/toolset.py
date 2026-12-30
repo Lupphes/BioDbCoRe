@@ -40,9 +40,10 @@ def find_data(kind=None, organism=None, taxonomy_id=None, accession=None, filter
         **context,
     )
     if result.message:
-        raise UsageError("\n".join([*(f"Warning: {warning}" for warning in result.warnings), *result.notes, result.message]))
+        raise UsageError("\n".join([*(f"Warning: {_clip(warning)}" for warning in result.warnings), *result.notes, result.message]))
     data = result.to_dict()
     data["items"] = [_clip_item(item) for item in data["items"]]
+    data["warnings"] = [_clip(warning) for warning in data["warnings"]]
     return data
 
 

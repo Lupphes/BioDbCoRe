@@ -349,3 +349,14 @@ def test_proteins_and_structures_not_found_are_tool_errors(server, arguments, me
     result = call(protein_server(server), "find_data", arguments)
     assert result.is_error is True
     assert text_of(result) == message
+
+
+def test_long_warnings_are_cut(monkeypatch):
+    warning = "rcsb failed: " + "x" * 400
+    found = core.FindResult("structure", searched=["rcsb"], warnings=[warning], message="Nothing found for P1 in rcsb.")
+    monkeypatch.setattr(core, "find", lambda **arguments: found)
+    with pytest.raises(UsageError) as error:
+        toolset.find_data(accession="P1")
+    assert str(error.value) == f"Warning: {warning[:200]}\nNothing found for P1 in rcsb."
+    found.message = ""
+    assert toolset.find_data(accession="P1")["warnings"] == [warning[:200]]
