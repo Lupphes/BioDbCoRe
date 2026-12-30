@@ -22,11 +22,19 @@ The system SHALL accept a kind and either an organism name or a taxonomy id, and
 - **THEN** the answer is an "unknown organism" error
 
 ### Requirement: Find by accession
-The system SHALL select the source from the accession pattern and return that one item.
+The system SHALL select the sources from the accession pattern, ask every source that accepts it, and return their items. A kind, when given, SHALL keep only the sources of that kind.
 
 #### Scenario: Known accession
 - **WHEN** the user finds `ERZ290008`
 - **THEN** the answer is the item `ena-variants:ERZ290008` with its VCF file
+
+#### Scenario: Accession accepted by several sources
+- **WHEN** the user finds `P00330`
+- **THEN** the answer holds `uniprot:P00330`, `alphafold:AF-P00330-F1` and the `rcsb` entries, and names the three sources as searched
+
+#### Scenario: Kind that the accession does not have
+- **WHEN** the user finds `4W6Z` with the kind `protein`
+- **THEN** the answer is the error `4W6Z is structure data, not protein.`
 
 #### Scenario: Unknown accession pattern
 - **WHEN** no installed source accepts the accession pattern

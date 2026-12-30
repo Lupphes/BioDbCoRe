@@ -27,16 +27,20 @@ Version 1 replaces this code. These faults are the reason, and the new code must
 | NCBI genomes FTP | through the Datasets `links` call (`FTP_LINK`) | Content-Length | `md5checksums.txt` | yes |
 | ENA reads | by taxon, filters | `fastq_bytes` | `fastq_md5` | yes |
 | ENA analysis VCF | `tax_tree(<id>) AND analysis_type="SEQUENCE_VARIATION"` | `submitted_bytes` | `submitted_md5` | yes |
-| UniProt REST | by accession or organism | no | no | no |
-| AlphaFold | by UniProt accession | from a range reply | `x-goog-hash`, not compared | yes, gzip form only |
-| RCSB PDB | by PDB id | Content-Length | no documented checksum | `.cif.gz` yes |
+| UniProt REST | by accession, or `taxonomy_id:<id> AND reviewed:true` with the count in `X-Total-Results` | no (chunked) | no | yes, with `Accept-Encoding: identity` |
+| AlphaFold | `api/prediction/<UniProt accession or model id>` | no | `x-goog-hash`, not compared | yes, gzip form only |
+| RCSB PDB | search API by UniProt accession, GraphQL by PDB id | Content-Length, not read before download | no documented checksum | `.cif.gz` yes |
 
 - Datasets `reference_only` returns GCF_000240185.1 for *K. pneumoniae* 573 and GCF_052040795.2 for zebrafish 7955, the right ones. It returns 2 reference genomes for *E. coli* 562 and 1 for the strain id 559292.
 - Datasets resolves the name "Saccharomyces cerevisiae" to taxon 4932.
 - ENA `limit=0` returns all matching rows. ENA rejects `sortFields` with HTTP 400. All 120,405 yeast WGS runs with two fields came in 2.6 MB in 7.8 s.
 - ENA has 0 VCF analyses for *E. coli* 562.
 - ENA `controlledVocab` lists the valid values for `instrument_platform` and `library_strategy`.
-- AlphaFold answers 403 to curl's default client name and 200 to Python `requests`.
+- AlphaFold answers 403 to curl's default client name, and 200 to Python `requests` and to `biodbcore/0.2.0`.
+- AlphaFold lists two models for P00330: `AF-P00330-F1` (provider GDM, version 6) and `AF-0000000002907915` (provider ATBC, for a Salmonella sequence). BioDbCoRe keeps only ids of the form `AF-<accession>-F<n>`.
+- AlphaFold serves its stored gzip form only for `Accept-Encoding: gzip`, and only that form answers a range request (206). UniProt adds a second gzip layer for `Accept-Encoding: gzip` and then answers a range request with 200. So each file states the encoding to ask for, and the downloader saves the bytes as sent.
+- UniProt has 6,733 reviewed proteins for 559292 and 7,919 for 4932, because `taxonomy_id:4932` includes the strains. The stream of 559292 is 2,009,999 bytes of gzip with 6,733 sequences.
+- RCSB search by UniProt accession P00330 gives 7NTM, 7KCB, 5ENV and 4W6Z. An unknown accession gives HTTP 204. GraphQL leaves out an unknown PDB id (1AAA) and answers a field error with HTTP 200 and `errors`.
 - Rate limits: NCBI Datasets 5 requests per second without a key, 10 with a key. ENA 50 per second. RCSB "a handful" per second. No limit found for UniProt and AlphaFold.
 - Local BLAST+ 2.17.0 ran: a database of 6,733 yeast proteins in under 1 s, `blastp` in 0.5 s, `blastn` of 1 kb against the yeast genome in 0.8 s.
 - Online NCBI BLAST: 3 jobs were accepted and were still waiting after 32 to 48 minutes. No result was seen.
@@ -113,7 +117,9 @@ The owner confirms this table.
 | Organism name matches several taxa | `find` returns the candidates with their ids and no items. The CLI exits 2. |
 | Unknown name or taxonomy id | Error "unknown organism", exit 2. |
 | Nothing of that kind for the organism (VCF for 562) | Zero items, exit 0, text `No variants found for Escherichia coli (562) in ena-variants.` |
-| Accession given (GCF_, SRR/ERR/DRR, ERZ, PRJEB, UniProt, PDB id) | The pattern selects the source. An accession that no source accepts gives "unknown accession", exit 2. |
+| Accession given (GCF_, SRR/ERR/DRR, ERZ, PRJEB, UniProt, PDB id) | The pattern selects the sources. Every source that accepts it answers: a UniProt accession gives the protein and its structures. `--kind` keeps one kind. An accession that no source accepts gives "unknown accession", exit 2. |
+| Structure by organism | Error "Structures are found by UniProt accession or PDB id, not by organism.", exit 2. |
+| Organism without reviewed UniProt proteins | Zero items, exit 0, with the note `UniProt lists no reviewed proteins for <organism>.` |
 | More than 500,000 matching runs | Reads search stops and asks for filters, exit 2. Yeast without filters (258,780) passes. |
 | Coverage filter without a genome size | Error that names `--genome_size_ungapped`, exit 2. |
 | Platform or strategy name not in ENA's list | Error with the valid names, exit 2. Short names map: `pacbio` to `PACBIO_SMRT`, `nanopore` to `OXFORD_NANOPORE`, `iontorrent` to `ION_TORRENT`, `454` to `LS454`, `solid` to `ABI_SOLID`. |
@@ -230,7 +236,7 @@ ENA is the limit of this search, not the ranking. Measured for taxonomy id 4932:
 
 ### D5. One downloader
 
-`requests` with a stream, a `Range` header for an existing `.part`, timeouts of 10 s to connect and 60 s to read. It checks size and MD5, runs a gzip test when no MD5 exists, then renames. `filelock` gives a lock that the operating system releases after a crash. The prototype proved resume after `kill -9` and checksum refusal.
+`requests` with a stream, a `Range` header for an existing `.part`, timeouts of 10 s to connect and 60 s to read. It sends the `Accept-Encoding` that the file states (`identity` by default, `gzip` for AlphaFold) and saves the bytes as sent, so a resume starts at the exact size of the `.part` file. It checks size and MD5, runs a gzip test when no MD5 exists, then renames. `filelock` gives a lock that the operating system releases after a crash. The prototype proved resume after `kill -9` and checksum refusal.
 
 Rate limit per host, in requests per second: NCBI 3 (8 with `NCBI_API_KEY`), ENA 10, RCSB 2, all other hosts 2. Each is below the published limit, or low where none was found.
 
@@ -238,7 +244,7 @@ Layout: `<outdir>/<kind>/<accession>/<file>`, with the record next to each file.
 
 ### D6. Source record per file
 
-One JSON file next to each data file. One file per data file means no shared file to lock. Fields: `item`, `source`, `accession`, `url`, `bytes`, `md5_expected`, `md5_actual`, `check` (`md5`, `size`, `gzip`, `none`), `fetched_at` (UTC), `biodbcore_version`, `query`.
+One JSON file next to each data file. One file per data file means no shared file to lock. Fields: `item`, `source`, `accession`, `url`, `bytes`, `md5_expected`, `md5_actual`, `check` (`md5`, `size`, `gzip`, `none`), `checksum` (`md5 from source` or `none from source`), `fetched_at` (UTC), `biodbcore_version`, `query`.
 
 A repeated fetch trusts a present file only after its MD5 matches the source, or the record when the source gives none. A changed file is downloaded again with the message `<file> changed on disk: its MD5 is not <md5>. Downloading it again.` This costs about 3 s per GB on an Apple M4 (measured on 1 GB in Docker), and up to 20 s per GB through a macOS Docker bind mount. The alternative, trusting the record and the size, was rejected: then `already present ... md5` claims a check that did not run.
 
@@ -352,7 +358,7 @@ A result is `{"status": "success", "data": {"items": [...], "total": 1}}` or `{"
 - [ENA or NCBI changes a field or a path, as the trailing `/` did] → Unit tests use saved answers. A live smoke test in Docker runs before each release (task 1.12).
 - [A full reads search is large for big organisms] → `/count` first and the 500,000-row stop.
 - [An MCP client times out on a large file] → Resume on the next call. The size limit keeps default calls small.
-- [AlphaFold blocks the client name] → A live test checks `biodbcore/<version>`. ⚠️ needs verification: only Python `requests`' default name was tested.
+- [AlphaFold blocks the client name] → A live test checks `biodbcore/<version>`.
 - [Rate limit per process only] → Two processes can exceed a limit. Accepted for version 1.
 
 ## Release Plan
@@ -365,10 +371,10 @@ A result is `{"status": "success", "data": {"items": [...], "total": 1}}` or `{"
 ## Not proven
 
 - ⚠️ Strain ids other than 559292 with Datasets `reference_only`: one id tested.
-- ⚠️ AlphaFold with the `biodbcore/<version>` client name: not tested.
 - ⚠️ AlphaFold `x-goog-hash` as a file MD5: not compared, so version 1 does not use it.
 - ⚠️ Docker image size with BLAST+: not built.
-- ⚠️ RCSB search by UniProt accession, and that P00330 lists 4W6Z: other tools linked them, the RCSB search call was not run.
+- ⚠️ A UniProt secondary accession: the item takes the primary accession, so `fetch uniprot:<secondary>` says "Unknown item". Not tested against a live secondary accession.
+- ⚠️ A PDB id in lower case: refused as an unknown accession. Only upper case is accepted.
 - ⚠️ The FTP file name pattern `<accession>_<name>_genomic.fna.gz` for every assembly: checked for GCF_000146045.2 only.
 - ⚠️ Claude Code and Claude Desktop as MCP clients: not run. The official MCP Python SDK client ran over stdio.
 - 💡 Windows: no POSIX-only call is planned, but nothing runs on Windows.

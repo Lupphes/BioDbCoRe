@@ -7,8 +7,10 @@ Biological database Connector & Retriever. BioDbCoRe finds and downloads public 
 | `genome` | `ncbi-genomes` (NCBI Datasets) | Assemblies, reference genomes first |
 | `reads` | `ena-reads` (ENA portal) | Sequencing runs, ranked by strategy, platform and size |
 | `variants` | `ena-variants` (ENA portal) | VCF analyses with their index files |
+| `protein` | `uniprot` (UniProt REST) | The FASTA sequence of a protein, or all reviewed proteins of an organism as one FASTA file |
+| `structure` | `alphafold` (AlphaFold database), `rcsb` (RCSB PDB) | Predicted and experimental structures as mmCIF |
 
-Each downloaded file is checked against its MD5 checksum, and a download that stops continues where it stopped.
+Each downloaded file is checked against its MD5 checksum, and a download that stops continues where it stopped. UniProt, AlphaFold and RCSB give no checksum: there the file is checked as gzip, and the record keeps its MD5 for later checks.
 
 ## Install
 
@@ -43,13 +45,36 @@ ncbi-genomes:GCF_000146045.2 R64  yes        1      3.8 MB    md5
 Fetch with: biodbcore fetch ncbi-genomes:GCF_000146045.2 --outdir <folder>
 ```
 
-Or give an accession. BioDbCoRe selects the source from its form (`GCA_`/`GCF_`, `SRR`/`ERR`/`DRR`, `ERZ` or a `PRJ` study):
+Or give an accession. BioDbCoRe selects the source from its form (`GCA_`/`GCF_`, `SRR`/`ERR`/`DRR`, `ERZ`, a `PRJ` study, a UniProt accession, an AlphaFold id or a PDB id):
 
 ```console
 $ biodbcore find ERZ290008
 ITEM                    REFERENCE  FILES  SIZE      CHECKSUM
 ena-variants:ERZ290008  no         2      3.6 kB    md5
 Fetch with: biodbcore fetch ena-variants:ERZ290008 --outdir <folder>
+```
+
+A UniProt accession names a protein and its structures, so `find` asks every source that accepts it. `--kind structure` keeps only the structures:
+
+```console
+$ biodbcore find P00330
+ITEM                                  REFERENCE  FILES  SIZE      CHECKSUM
+uniprot:P00330                        no         1      unknown   none
+alphafold:AF-P00330-F1                no         1      unknown   none
+rcsb:7NTM ELECTRON MICROSCOPY 2.86 Å  no         1      unknown   none
+rcsb:7KCB ELECTRON MICROSCOPY 2.77 Å  no         1      unknown   none
+rcsb:5ENV X-RAY DIFFRACTION 3.0 Å     no         1      unknown   none
+rcsb:4W6Z X-RAY DIFFRACTION 2.4 Å     no         1      unknown   none
+Fetch with: biodbcore fetch uniprot:P00330 --outdir <folder>
+```
+
+For an organism, `--kind protein` gives one item: the reviewed UniProt proteins of the taxon and its strains, as one FASTA file. Structures are found by accession only.
+
+```console
+$ biodbcore find --kind protein --taxonomy_id 559292
+ITEM                                    REFERENCE  FILES  SIZE      CHECKSUM
+uniprot:reviewed-559292 6,733 proteins  no         1      unknown   none
+Fetch with: biodbcore fetch uniprot:reviewed-559292 --outdir <folder>
 ```
 
 Filters for reads: `--instrument_platform`, `--library_strategy`, `--minimum_coverage` and `--maximum_coverage` (with `--genome_size_ungapped`), and `--include_subtaxa`. `--max_results` sets the number of items (10 by default). `--json` gives the result as JSON. `biodbcore find --help` lists all options.
@@ -93,7 +118,14 @@ already present  data/reads/SRR28829774/SRR28829774_1.fastq.gz  md5
 already present  data/reads/SRR28829774/SRR28829774_2.fastq.gz  md5
 ```
 
-The last column tells how the file was checked: `md5`, `gzip` (the source gives no checksum), `size`, or `none`.
+The last column tells how the file was checked: `md5`, `gzip` (the source gives no checksum), `size`, or `none`. For a source without a checksum, the next `fetch` compares the file with the MD5 in its record. Here the file was changed after the download:
+
+```console
+$ biodbcore fetch alphafold:AF-P00330-F1 --outdir data
+AF-P00330-F1-model_v6.cif.gz changed on disk: its MD5 is not e054e17e2d19bb3044a730cd3466e8d9. Downloading it again.
+Downloading AF-P00330-F1-model_v6.cif.gz (unknown size)
+downloaded       data/structure/AF-P00330-F1/AF-P00330-F1-model_v6.cif.gz  gzip
+```
 
 ### The data folder
 
@@ -101,7 +133,7 @@ Files go to `<folder>/<kind>/<accession>/<file>`. Set the folder with `--outdir`
 
 Beside each file, BioDbCoRe writes:
 
-- `<file>.biodbcore.json`: the source record. It gives the item, the source, the URL, the size, the expected and actual MD5, the check, the time of the download (UTC), the BioDbCoRe version and the query.
+- `<file>.biodbcore.json`: the source record. It gives the item, the source, the URL, the size, the expected and actual MD5, the check, whether the source gave a checksum (`md5 from source` or `none from source`), the time of the download (UTC), the BioDbCoRe version and the query.
 - `<file>.lock`: prevents two processes from downloading the same file at the same time. It stays after the download. You can delete it when no `fetch` runs.
 - `<file>.part`: only while a download runs or after it stopped. The next `fetch` continues it.
 
@@ -196,9 +228,12 @@ Without the extra, BioDbCoRe does not install or import ToolUniverse.
 ```console
 $ biodbcore sources
 NAME          KIND
+alphafold     structure
 ena-reads     reads
 ena-variants  variants
 ncbi-genomes  genome
+rcsb          structure
+uniprot       protein
 ```
 
 ## Exit codes
