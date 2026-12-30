@@ -1,5 +1,6 @@
 from ..accessions import ALPHAFOLD, PROTEIN, STRUCTURE_BY_ORGANISM, matches
 from ..errors import SourceError, UsageError
+from ..http import json_body
 from ..model import Item, Kind, RemoteFile, SourceAnswer
 
 API = "https://alphafold.ebi.ac.uk/api"
@@ -24,11 +25,14 @@ class Alphafold:
         if response.status_code != 200:
             raise SourceError(f"AlphaFold answered HTTP {response.status_code} for {query.accession}.")
         wanted = query.accession if matches(ALPHAFOLD, query.accession) else None
-        items = [
-            self._item(entry)
-            for entry in response.json()
-            if matches(ALPHAFOLD, entry.get("entryId", "")) and wanted in (None, entry["entryId"])
-        ]
+        try:
+            items = [
+                self._item(entry)
+                for entry in json_body(response, "AlphaFold", query.accession)
+                if matches(ALPHAFOLD, entry.get("entryId", "")) and wanted in (None, entry["entryId"])
+            ]
+        except (KeyError, TypeError, AttributeError) as error:
+            raise SourceError(f"AlphaFold gave an answer without {error} for {query.accession}.") from None
         items.sort(key=lambda item: item.accession)
         return SourceAnswer(items[:limit], len(items))
 

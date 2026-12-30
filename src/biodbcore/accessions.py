@@ -8,7 +8,7 @@ VARIANTS = r"ERZ\d{6,}|PRJ[EDN][A-Z]\d+"
 PROTEIN = r"[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9](?:[A-Z][A-Z0-9]{2}[0-9]){1,2}"
 REVIEWED = r"reviewed-[1-9]\d*"
 PDB = r"[1-9][A-Z0-9]{3}"
-ALPHAFOLD = rf"AF-(?:{PROTEIN})-F[1-9]\d*"
+ALPHAFOLD = rf"AF-(?:{PROTEIN})(?:-[1-9]\d*)?-F[1-9]\d*"
 STRUCTURE_BY_ORGANISM = "Structures are found by UniProt accession or PDB id, not by organism. Find the proteins of the organism first."
 
 

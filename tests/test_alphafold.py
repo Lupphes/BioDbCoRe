@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from biodbcore.accessions import STRUCTURE_BY_ORGANISM
@@ -14,7 +16,7 @@ def source(server):
     return Alphafold(api=f"{server.url}/api")
 
 
-@pytest.mark.parametrize("accession", ["P00330", "A0A023GPI8", "AF-P00330-F1", "AF-A0A023GPI8-F12"])
+@pytest.mark.parametrize("accession", ["P00330", "A0A023GPI8", "AF-P00330-F1", "AF-A0A023GPI8-F12", "AF-P04637-2-F1"])
 def test_accepts_uniprot_accessions_and_model_ids(accession):
     assert Alphafold().accepts(accession)
 
@@ -72,3 +74,26 @@ def test_organism_is_refused_with_the_way_to_find_structures():
     with pytest.raises(UsageError) as error:
         Alphafold().find(Query(kind=Kind.STRUCTURE, organism=Organism(4932, "S")), CLIENT, 10)
     assert str(error.value) == STRUCTURE_BY_ORGANISM
+
+
+def test_isoform_models_are_kept(server):
+    entry = json.loads(saved("alphafold/prediction-P00330.json"))[0]
+    isoform = entry | {"entryId": "AF-P00330-2-F1", "cifUrl": "https://alphafold.ebi.ac.uk/files/AF-P00330-2-F1-model_v6.cif"}
+    server.add("/api/prediction/P00330", json.dumps([entry, isoform]))
+    answer = source(server).find(Query(accession="P00330"), CLIENT, 10)
+    assert [i.id for i in answer.items] == ["alphafold:AF-P00330-2-F1", "alphafold:AF-P00330-F1"]
+    assert answer.items[0].files[0].name == "AF-P00330-2-F1-model_v6.cif.gz"
+
+
+@pytest.mark.parametrize(
+    "body,message",
+    [
+        ("<html>busy</html>", "AlphaFold did not answer with JSON for P00330."),
+        ('[{"entryId":"AF-P00330-F1"}]', "AlphaFold gave an answer without 'latestVersion' for P00330."),
+    ],
+)
+def test_unexpected_answer_is_a_source_error(server, body, message):
+    server.add("/api/prediction/P00330", body)
+    with pytest.raises(SourceError) as error:
+        source(server).find(Query(accession="P00330"), CLIENT, 10)
+    assert str(error.value) == message
