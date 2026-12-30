@@ -25,7 +25,7 @@ A plugin that fails to load SHALL give one warning on stderr that names it, and 
 - **THEN** stderr names the plugin and `find` answers from the other sources
 
 ### Requirement: Core importable without CLI or MCP
-The core functions SHALL be importable and callable from Python without starting the CLI or the MCP server, so that a ToolUniverse plugin can call them.
+The core functions SHALL be importable and callable from Python without starting the CLI or the MCP server, so that the ToolUniverse plugin can call them.
 
 #### Scenario: Python call
 - **WHEN** a script imports the core and calls find for `ERZ290008`

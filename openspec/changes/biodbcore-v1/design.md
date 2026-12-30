@@ -54,7 +54,7 @@ Version 1 replaces this code. These faults are the reason, and the new code must
 
 **Goals:**
 
-- One core package that the CLI, the MCP server and a later ToolUniverse plugin call in the same way.
+- One core package that the CLI, the MCP server and the ToolUniverse plugin call in the same way.
 - A file on disk is complete and checked, or it is not at its final path.
 - Every answer is deterministic for the same remote data.
 
@@ -72,31 +72,33 @@ Every entry point, reader, sender and store. Each row has a decision and the tas
 
 | Surface | Kind | Today | Decision | Tasks |
 |---|---|---|---|---|
-| Today's code (`biodbcore.py`, `db/`) | entry point (CLI, Python) | `--mode` command, `Pipeline` export | remove | 1.12 |
-| `biodbcore find`, `fetch`, `sources` | entry point (CLI) | absent | new | 1.9 |
+| Today's code (`biodbcore.py`, `db/`) | entry point (CLI, Python) | `--mode` command, `Pipeline` export | remove | 1.13 |
+| `biodbcore find`, `fetch`, `sources` | entry point (CLI) | absent | new | 1.10 |
 | `biodbcore serve`, `blast` | entry point (CLI) | absent | new | 2.1, 4.3 |
-| `biodbcore.core` functions | entry point (Python) | absent | new, the API for CLI, MCP and ToolUniverse | 1.3 to 1.8, 1.10 |
+| `biodbcore.core` functions | entry point (Python) | absent | new, the API for CLI, MCP and ToolUniverse | 1.3 to 1.9, 1.11 |
 | MCP server over stdio | entry point | absent | new | 2.1 to 2.5 |
-| Docker image `luppo/biodbcore` | entry point | no ENTRYPOINT, Python 3.10 | ENTRYPOINT `biodbcore`, Python 3.12, BLAST+ from 1.0.0, old tags stay | 1.12, 4.4 |
-| conda package `luppo/biodbcore` | entry point | MIT label, Python 3.10 to 3.12 | new versions for Python 3.11 to 3.14, old versions stay | 1.12, 1.14 |
-| `requirements.txt`, `environment.yml` | docs | out of step with `setup.py` | remove, `setup.py` is the one list | 1.12 |
-| NCBI assembly summary file | reader | 263 MB download | not used | 1.12 |
+| ToolUniverse plugin (entry point group `tooluniverse.plugins`) | entry point (Python) | absent | new, optional extra `tooluniverse` | 2.6 to 2.9 |
+| Docker image `luppo/biodbcore` | entry point | no ENTRYPOINT, Python 3.10 | ENTRYPOINT `biodbcore`, Python 3.12, BLAST+ from 1.0.0, old tags stay | 1.13, 4.4 |
+| conda package `luppo/biodbcore` | entry point | MIT label, Python 3.10 to 3.12 | new versions for Python 3.11 to 3.14, old versions stay | 1.13, 1.15 |
+| `requirements.txt`, `environment.yml` | docs | out of step with `setup.py` | remove, `setup.py` is the one list | 1.13 |
+| NCBI assembly summary file | reader | 263 MB download | not used | 1.13 |
 | NCBI Datasets v2 | reader | absent | genome search, taxon name | 1.5, 1.6 |
 | NCBI genomes FTP | reader | used with a broken path | genomic FASTA with `md5checksums.txt` | 1.6 |
-| ENA portal API | reader | one search, 10,000 rows | full ranked search, valid names, https files, VCF analyses | 1.7, 3.1 |
-| UniProt, AlphaFold, RCSB | reader | absent | new | 3.2 to 3.4 |
+| ENA portal API | reader | one search, 10,000 rows | full ranked search, valid names, https files, VCF analyses | 1.7, 1.8 |
+| UniProt, AlphaFold, RCSB | reader | absent | new | 3.1 to 3.3 |
 | BLAST+ programs | reader (subprocess) | absent | new, found on `PATH` | 4.1, 4.2 |
 | HTTP requests to all sources | sender | no timeout, default client name | timeout, rate limit, client name `biodbcore/<version>` | 1.2 |
 | Data files in the data folder | store | written in place | `.part` file, check, then rename | 1.2 |
 | Source record `<file>.biodbcore.json` | store | absent | new, one per data file | 1.4 |
 | BLAST database folder | store | absent | new, next to the FASTA file | 4.1 |
-| Settings | store | none | environment variables only | 1.8 |
-| stdout | log | all messages | result only (text or JSON) | 1.9, 2.1 |
-| stderr | log | tqdm bars | messages, progress, warnings | 1.9 |
-| MCP tool descriptions | model input | absent | fixed text, mocked below | 2.2 |
-| MCP tool results | model input | absent | metadata and paths only, never file content, free text cut to 200 characters | 2.3 |
-| GitHub workflows | sender (publish) | every push to master | test job, publish on tag `v*` | 1.14 |
-| README | docs | 2 lines | usage for each milestone | 1.15, 2.5, 3.5, 4.5 |
+| Settings | store | none | environment variables only | 1.9 |
+| stdout | log | all messages | result only (text or JSON) | 1.10, 2.1 |
+| stderr | log | tqdm bars | messages, progress, warnings | 1.10 |
+| MCP tool descriptions and ToolUniverse tool configs | model input | absent | fixed text, mocked below, the same for both | 2.2, 2.6 |
+| MCP tool results | model input | absent | metadata and paths only, never file content, free text cut to 200 characters | 2.3, 2.7 |
+| GitHub workflows | sender (publish) | every push to master | test job, publish on tag `v*` | 1.15 |
+| ToolUniverse repository | sender (contribution) | absent | nothing is sent without the owner's go and wording | 6.1 |
+| README | docs | 2 lines | usage for each milestone | 1.16, 2.5, 2.9, 3.4, 4.5 |
 
 ## Cases
 
@@ -131,6 +133,8 @@ The owner confirms this table.
 | BLAST finds no hit | Zero hits, exit 0. |
 | MCP call with a path outside the data folder | Refused. |
 | MCP call with a sequence over 100,000 letters | Refused. |
+| ToolUniverse not installed | BioDbCoRe works. Nothing loads the plugin entry point. |
+| ToolUniverse tool call with an expected failure | `{"error": <the CLI text>}`, no exception. |
 
 ## Names
 
@@ -150,6 +154,7 @@ The owner confirms this table with the overview.
 | taxonomy id | NCBI taxon number | `taxonomy_id` | `--taxonomy_id` | 0.1.3 `--taxonomy_id` |
 | organism name | scientific name | `organism` | `--organism` | new |
 | reference genome | the genome NCBI marks as reference | `reference` | `reference` | NCBI term |
+| ToolUniverse tool | one core function as a ToolUniverse tool | `biodbcore.tooluniverse` | `BioDbCoRe_find_data`, `BioDbCoRe_fetch_data`, `BioDbCoRe_list_sources`, `BioDbCoRe_blast_local` | ToolUniverse `<Database>_<action>` names |
 
 CLI options use underscores, like the 0.1.3 options.
 
@@ -157,7 +162,8 @@ CLI options use underscores, like the 0.1.3 options.
 
 - **eukavarizer (`Lupphes/eukavarizer`), the one known user:** its modules `modules/local/biodbcore/ena` and `refseq` call `biodbcore --mode`. They pin the Docker image `luppo/biodbcore:1b8dd90e307a6937b09b9d7088f3b8ec5e8dacc8` and the conda package `luppo::biodbcore=0.1.3`. Nothing changes for it while that tag and that version stay published. This change deletes no old tag or version. 💡 likely correct: its `refseq` module already hits the HTTP 404, because it runs the same code. No change in that repository.
 - **Docker Hub:** `latest` moves on each release tag, not on each push. The image has ENTRYPOINT `biodbcore` and gets BLAST+ in 1.0.0. ⚠️ needs verification of the size growth: not built.
-- **anaconda.org:** new versions need Python 3.11 or later. The licence field changes if the owner picks a licence other than MIT.
+- **anaconda.org:** new versions need Python 3.11 or later. The licence field stays MIT (design D9).
+- **ToolUniverse (`mims-harvard/ToolUniverse`):** a user who installs `biodbcore[tooluniverse]` gets the BioDbCoRe tools in ToolUniverse through its plugin entry point. Nothing changes in that repository. A contribution there is task 6.1 and needs the owner's go and wording.
 - **Data sources:** fewer bytes from NCBI (no 263 MB summary per run). The tool stays under each published rate limit.
 - **People's data:** none. The tool sends no name, email or key unless the user sets `NCBI_API_KEY`.
 - **GitHub:** workflows change. Merging this plan to master starts both publish workflows once with unchanged code, because they run on every push. 💡 likely correct: they publish 0.1.3 again under new tags.
@@ -177,15 +183,17 @@ CLI options use underscores, like the 0.1.3 options.
 No hard date is given. Today's genome download fails for every species, so milestone 1 has the most value soonest.
 
 ```text
-M1 find and fetch: genomes and reads (0.2.0)
- └── M2 MCP server (0.3.0)
-      ├── M3 VCF files, proteins and structures (0.4.0)
+M1 find and fetch: genomes, reads and VCF files (0.2.0)
+ └── M2 MCP server and ToolUniverse plugin (0.3.0)
+      ├── M3 proteins and structures (0.4.0)
       └── M4 local BLAST+ (1.0.0)
+           └── (after 1.0.0, only with the owner's go) contribution to the ToolUniverse repository
 ```
 
-- M1 builds the downloader, the core, the plugin seam, two sources, the CLI, tests and publishing.
-- M2 exposes the M1 core. It adds no new data.
-- M3 and M4 each add sources or a tool with its CLI command and its MCP tool. They do not depend on each other. M4 can use files that M3 fetches, but a local FASTA file is enough.
+- M1 builds the downloader, the core, the plugin seam, three sources, the CLI, tests and publishing.
+- M2 exposes the M1 core over MCP and as ToolUniverse tools. Both call the same core functions. It adds no new data.
+- M3 and M4 each add sources or a tool with its CLI command, its MCP tool and its ToolUniverse tool. They do not depend on each other. M4 can use files that M3 fetches, but a local FASTA file is enough.
+- The contribution to the ToolUniverse repository is not part of a release. Version 1 works without it.
 
 ## Decisions
 
@@ -235,12 +243,14 @@ One JSON file next to each data file. One file per data file means no shared fil
 
 ### D8. Plugin seam: Python entry points
 
-Two entry point groups, `biodbcore.sources` and `biodbcore.tools`. The built-in sources register the same way. A plugin that fails to load gives a warning on stderr, and the rest still works. Alternative: a plugin folder like ToolUniverse. Rejected: entry points need no file scan and work with pip and conda.
+Two entry point groups, `biodbcore.sources` and `biodbcore.tools`. The built-in sources register the same way. A plugin that fails to load gives a warning on stderr, and the rest still works. Alternative: a plugin folder scan. Rejected: entry points need no file scan and work with pip and conda.
 
-### D9. Licence (owner decides)
+### D9. Licence: MIT (proposed until the owner confirms)
 
-- **MIT (recommended):** anyone can use, change and include the code, also in closed tools, if they keep the copyright notice. The published conda package already says MIT. ToolUniverse (Apache-2.0) can include MIT code.
-- **GPL-3.0 (keep the file):** anyone who ships a changed copy must publish its source under GPL-3.0. Closed tools cannot include it. ToolUniverse cannot include the code in its own repository. A separate plugin package is still possible.
+The owner was offered MIT with the approval to build and did not object. Until the owner confirms it, MIT is proposed, and the licence change is one commit of its own that can be dropped (task 1.14).
+
+- **MIT (proposed):** anyone can use, change and include the code, also in closed tools, if they keep the copyright notice. The published conda package already says MIT. ToolUniverse (Apache-2.0) can include MIT code.
+- **GPL-3.0 (today's file):** anyone who ships a changed copy must publish its source under GPL-3.0. Closed tools cannot include it. ToolUniverse cannot include the code in its own repository. A separate plugin package is still possible.
 - **Apache-2.0:** like MIT, with an explicit patent grant. Same licence as ToolUniverse.
 
 All commits have one author email, so the owner can change the licence alone.
@@ -256,6 +266,19 @@ Both workflows run tests first and publish only on a tag `v*`. Old Docker tags a
 ### D12. BLAST+ is external
 
 BLAST+ is found on `PATH`. The Docker image installs it. pip and conda do not, because many users only download. The error message gives `conda install -c bioconda blast`.
+
+### D13. ToolUniverse: a plugin entry point in this package
+
+ToolUniverse 1.6.4 and its `main` branch (code read on 2026-12-30) load pip packages that declare an entry point in the group `tooluniverse.plugins`. ToolUniverse imports each `.py` file of the named package, so `@register_tool` runs, and loads the tool configs from its `data/*.json` files. Its tool guide (`skills/tooluniverse-custom-tool`) names this "Option B, plugin package".
+
+Decision: this package declares the entry point `biodbcore = "biodbcore.tooluniverse"`. That package holds only the tool module and `data/biodbcore_tools.json`. The extra `tooluniverse` adds `tooluniverse>=1.6.4,<2`. Without the extra, nothing imports ToolUniverse, and nothing loads the entry point. The prototype proved a `@register_tool` class that calls the same functions, in a workspace file.
+
+| Option | What it needs | Tests | Licence | Dependencies | Verdict |
+|---|---|---|---|---|---|
+| Workspace file (`.tooluniverse/tools/` with a `.py` and a JSON file) | each user copies the files into their workspace | only by copying the files into a test workspace | ours | the user installs both packages | rejected: no version, no install, each user copies by hand |
+| Plugin entry point in this package, extra `tooluniverse` (recommended) | the entry point, `biodbcore.tooluniverse` with `BaseTool` classes and a JSON config, the extra | our CI: with ToolUniverse 1.6.4 and its latest release, and without ToolUniverse (tasks 2.6 to 2.8) | ours (MIT), ToolUniverse stays Apache-2.0, no code is copied | `tooluniverse` only in the extra. It needs `mcp>=1.29,<3`, which fits our `mcp` 2.x | chosen: one release, tested in our CI, no change in ToolUniverse |
+| Separate pip package `biodbcore-tooluniverse` | the same entry point in a second package with its own release | the same tests in a second CI | ours | depends on `biodbcore` and `tooluniverse` | rejected: two versions to keep in step for no gain. `register_tool_configs` is for ToolUniverse's own sub-packages, the entry point loads the JSON configs |
+| Contribution to the ToolUniverse repository | a tool file in `src/tooluniverse/`, a JSON file in `src/tooluniverse/data/`, unit tests in `tests/unit/` above 90 % coverage, an example in `examples/`, their pre-commit checks, a pull request | their test suite and pre-commit hooks | the contributed code goes in under Apache-2.0. MIT allows that | ToolUniverse would depend on `biodbcore` or copy the calls | last step, task 6.1, only with the owner's go and wording |
 
 ## Mocks
 
@@ -295,9 +318,32 @@ Arguments: `find_data(kind, organism, taxonomy_id, accession, filters, max_resul
 
 Text from a source (study titles, descriptions) goes to the model as data, cut to 200 characters. On 0.3.0 the kinds in the `find_data` description are only those installed.
 
+ToolUniverse tools (model input): `BioDbCoRe_find_data`, `BioDbCoRe_fetch_data`, `BioDbCoRe_list_sources` and, from 1.0.0, `BioDbCoRe_blast_local`, with the same descriptions and arguments as the MCP tools. One config in `data/biodbcore_tools.json`:
+
+```json
+{
+  "name": "BioDbCoRe_find_data",
+  "type": "BioDbCoReFindData",
+  "description": "Find biological data files (genome, reads, variants) for an organism or an accession. Returns items with source, size, format and checksum. Downloads nothing.",
+  "parameter": {
+    "type": "object",
+    "properties": {
+      "kind": {"type": "string", "description": "genome, reads or variants"},
+      "organism": {"type": ["string", "null"], "description": "Scientific name"},
+      "taxonomy_id": {"type": ["integer", "null"], "description": "NCBI taxonomy id"},
+      "accession": {"type": ["string", "null"], "description": "GCF_, SRR, ERR, DRR, ERZ or PRJEB accession"},
+      "max_results": {"type": ["integer", "null"], "description": "Most items to return, default 10"}
+    },
+    "required": ["kind"]
+  }
+}
+```
+
+A result is `{"status": "success", "data": {"items": [...], "total": 1}}` or `{"error": "No variants found for Escherichia coli (562) in ena-variants."}`.
+
 ## Risks / Trade-offs
 
-- [ENA or NCBI changes a field or a path, as the trailing `/` did] → Unit tests use saved answers. A live smoke test in Docker runs before each release (task 1.11).
+- [ENA or NCBI changes a field or a path, as the trailing `/` did] → Unit tests use saved answers. A live smoke test in Docker runs before each release (task 1.12).
 - [A full reads search is large for big organisms] → `/count` first and the 500,000-row stop.
 - [An MCP client times out on a large file] → Resume on the next call. The size limit keeps default calls small.
 - [AlphaFold blocks the client name] → A live test checks `biodbcore/<version>`. ⚠️ needs verification: only Python `requests`' default name was tested.
@@ -308,6 +354,7 @@ Text from a source (study titles, descriptions) goes to the model as data, cut t
 1. Tag `v0.2.0` after milestone 1. The workflows test, then publish to anaconda.org and Docker Hub.
 2. Each later milestone gets its own tag.
 3. Rollback: publish a fixed version. Old tags and versions stay, so users can pin one.
+4. The contribution to the ToolUniverse repository comes after 1.0.0, only with the owner's go and wording (task 6.1).
 
 ## Not proven
 
@@ -318,6 +365,7 @@ Text from a source (study titles, descriptions) goes to the model as data, cut t
 - ⚠️ RCSB search by UniProt accession, and that P00330 lists 4W6Z: other tools linked them, the RCSB search call was not run.
 - ⚠️ The FTP file name pattern `<accession>_<name>_genomic.fna.gz` for every assembly: checked for GCF_000146045.2 only.
 - ⚠️ An MCP client other than the prototype's small stdio client: not run.
+- ⚠️ ToolUniverse loading this package through `tooluniverse.plugins`: the loader code at v1.6.4 and `main` was read, not run. The prototype ran a workspace tool with the config in the decorator.
 - 💡 Windows: no POSIX-only call is planned, but nothing runs on Windows.
 - 💡 A plain push to master republishes 0.1.3: the workflow files say so, no run was watched.
 

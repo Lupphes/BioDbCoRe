@@ -7,7 +7,7 @@ Defines the licence, the supported Python versions, the packages and the release
 ## ADDED Requirements
 
 ### Requirement: One licence everywhere
-`LICENSE`, `setup.py` and `conda/meta.yaml` SHALL name the same licence, which the owner chooses.
+`LICENSE`, `setup.py` and `conda/meta.yaml` SHALL name the same licence. That licence is MIT, proposed until the owner confirms it (design D9).
 
 #### Scenario: Licence check
 - **WHEN** the test suite runs

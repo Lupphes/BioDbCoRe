@@ -1,0 +1,39 @@
+# Spec Delta
+
+## Purpose
+
+Gives the find, fetch and source list functions of the core to ToolUniverse users as ToolUniverse tools, through an optional extra of the biodbcore package and without a change to ToolUniverse.
+
+## ADDED Requirements
+
+### Requirement: Plugin entry point
+The package SHALL declare the entry point `biodbcore` in the group `tooluniverse.plugins` with the value `biodbcore.tooluniverse`. That package SHALL hold the tool classes and `data/biodbcore_tools.json`, and no other module.
+
+#### Scenario: Tools load
+- **WHEN** ToolUniverse 1.6.4 loads its tools with `biodbcore[tooluniverse]` installed
+- **THEN** the tool list holds `BioDbCoRe_find_data`, `BioDbCoRe_fetch_data` and `BioDbCoRe_list_sources`
+
+### Requirement: Same core as the CLI and MCP
+The ToolUniverse tools SHALL call the same core functions as the MCP tools, with the same descriptions and arguments, and SHALL return the same items.
+
+#### Scenario: Same item
+- **WHEN** `BioDbCoRe_find_data` runs for `GCF_000146045.2`
+- **THEN** its data holds the same item as `biodbcore find --accession GCF_000146045.2 --json`
+
+### Requirement: Results and errors
+A tool SHALL return `{"status": "success", "data": ...}` with metadata and paths only, never file content, and text from a source cut to 200 characters. An expected failure SHALL return `{"error": ...}` with the CLI text and SHALL NOT raise. Writes SHALL stay below the data folder.
+
+#### Scenario: Size limit
+- **WHEN** `BioDbCoRe_fetch_data` is called for an item above `max_bytes`
+- **THEN** the result is `{"error": ...}` with the size and the `max_bytes` argument, and nothing is downloaded
+
+#### Scenario: Path escape
+- **WHEN** `BioDbCoRe_fetch_data` is called with the subfolder `../outside`
+- **THEN** the result is `{"error": ...}` with "path outside the data folder" and nothing is written
+
+### Requirement: Works without ToolUniverse
+The package SHALL list `tooluniverse` only in the extra `tooluniverse`, and SHALL import it only in `biodbcore.tooluniverse`.
+
+#### Scenario: Install without the extra
+- **WHEN** biodbcore is installed without the extra and the tests run
+- **THEN** all tests other than the ToolUniverse tests pass, and `import biodbcore` does not load `tooluniverse`

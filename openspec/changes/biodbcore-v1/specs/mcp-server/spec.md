@@ -14,7 +14,7 @@ Exposes the find, fetch and BLAST functions of the core as MCP tools over stdio,
 - **THEN** every stdout line parses as a JSON-RPC message
 
 ### Requirement: Tool set
-The server SHALL list the tools `find_data`, `fetch_data` and `list_sources`, and `blast_local` from release 1.0.0. The kinds `variants`, `protein` and `structure` work from release 0.4.0, with the descriptions in `design.md`.
+The server SHALL list the tools `find_data`, `fetch_data` and `list_sources`, and `blast_local` from release 1.0.0. The kinds `genome`, `reads` and `variants` work from release 0.3.0, and `protein` and `structure` from 0.4.0, with the descriptions in `design.md`.
 
 #### Scenario: Tool list
 - **WHEN** a client calls `tools/list` on release 0.3.0
