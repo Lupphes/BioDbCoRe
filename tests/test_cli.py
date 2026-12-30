@@ -161,3 +161,11 @@ def test_help_lists_the_commands_and_no_mode():
         assert command in run.stdout
     assert "--mode" not in run.stdout
     assert "serve" not in run.stdout and "blast" not in run.stdout
+
+
+def test_failed_only_source_exits_1(run, server):
+    server.add("/ena/count", b"Invalid query", status=400)
+    code, out, err = run("find", "--kind", "variants", "--organism", "Escherichia coli")
+    assert (code, out) == (1, "")
+    assert err.startswith("ena-variants failed: ENA answered HTTP 400")
+    assert "No variants found" not in err

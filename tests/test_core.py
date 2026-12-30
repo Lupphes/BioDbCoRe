@@ -84,6 +84,17 @@ def test_failed_source_gives_warning_and_other_items():
     assert result.warnings == ["a-bad failed: www.example.org did not answer after 4 tries: ReadTimeout."]
 
 
+def test_every_source_failing_is_an_error_not_nothing_found():
+    bad = Stub("a-bad", Kind.GENOME, error=SourceError("www.example.org answered HTTP 503 after 4 tries."))
+    worse = Stub("b-bad", Kind.GENOME, error=SourceError("www.example.net did not answer after 4 tries: ReadTimeout."))
+    with pytest.raises(SourceError) as error:
+        find(bad, worse, kind="genome", taxonomy_id=4932)
+    assert str(error.value) == (
+        "a-bad failed: www.example.org answered HTTP 503 after 4 tries.\n"
+        "b-bad failed: www.example.net did not answer after 4 tries: ReadTimeout."
+    )
+
+
 def test_max_results_total_and_stable_order():
     one = Stub("b", Kind.GENOME, [item("b", f"X{n}") for n in range(5)])
     two = Stub("a", Kind.GENOME, [item("a", f"X{n}") for n in range(5)])

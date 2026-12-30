@@ -47,11 +47,15 @@ When no source has an item, the system SHALL return zero items with a message th
 - **THEN** the answer has zero items, the CLI exits 0 and prints `No reads found for <organism> (<taxonomy id>) in ena-reads.`
 
 ### Requirement: One failing source does not hide the others
-When one source fails, the answer SHALL hold the items of the other sources and a warning that names the failed source.
+When one source fails, the answer SHALL hold the items of the other sources and a warning that names the failed source. When every source of the kind fails, the search SHALL fail with each warning, and not report "nothing found".
 
 #### Scenario: Source timeout
 - **WHEN** one of two sources of a kind times out after its retries
 - **THEN** the answer holds the other source's items and a warning that names the failed source
+
+#### Scenario: Every source fails
+- **WHEN** the only source of a kind answers HTTP 400
+- **THEN** the CLI prints `<source> failed: <error>` on stderr and exits 1
 
 ### Requirement: Results are limited and deterministic
 The system SHALL return at most `max_results` items (default 10) with the total count, in the same order for the same remote data.

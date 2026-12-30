@@ -97,6 +97,8 @@ def find(
         result.items.extend(answer.items)
         result.total += answer.total
         result.notes.extend(answer.notes)
+    if len(result.warnings) == len(serving):
+        raise SourceError("\n".join(result.warnings))
     result.items = result.items[:max_results]
     if result.total == 0:
         names = ", ".join(result.searched)
