@@ -117,6 +117,13 @@ To fetch it, add --max_bytes 4MB.
 
 Set the limit with `--max_bytes` or with the environment variable `BIODBCORE_MAX_BYTES`, in bytes or with a unit (`500MB`, `2GB`).
 
+For an AI client, `BIODBCORE_MAX_BYTES` (or its default of 2 GB) is a fixed ceiling. The `max_bytes` argument of the MCP and ToolUniverse tools can only lower the limit, and a refusal tells the model that only you can raise it:
+
+```text
+Refused: GCF_000146045.2 has 1 file, 3.8 MB in total. The limit is 1 MB.
+Only the user can raise the limit, with the setting BIODBCORE_MAX_BYTES.
+```
+
 ## Use it from an AI client (MCP)
 
 `biodbcore serve` runs an MCP server over stdio. It gives three tools:
@@ -125,7 +132,7 @@ Set the limit with `--max_bytes` or with the environment variable `BIODBCORE_MAX
 - `fetch_data`: downloads the files of one item into the data folder, as `fetch` does. Its `subfolder` argument must stay inside the data folder. It sends progress, and a second call resumes a download that a client cancelled.
 - `list_sources`: lists the installed sources.
 
-The results hold items, paths, sizes and checks, never file content. A failure gives the same text as the CLI. Set the data folder with `BIODBCORE_DATA_DIR`; the size limit `BIODBCORE_MAX_BYTES` applies as well.
+The results hold items, paths, sizes and checks, never file content. A failure gives the same text as the CLI. Set the data folder with `BIODBCORE_DATA_DIR`. The size limit `BIODBCORE_MAX_BYTES` (default 2 GB) is a ceiling that the model cannot raise.
 
 Claude Code, with pip:
 

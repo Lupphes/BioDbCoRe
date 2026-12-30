@@ -32,6 +32,7 @@ All checks run in Docker with only the repository mounted, through `script/test`
 - [x] 2.7 Shape the ToolUniverse results like the MCP results (task 2.3): `{"status": "success", "data": ...}` with metadata only, or `{"error": <CLI text>}` for an expected failure, and writes only below the data folder. Verify: unit tests for a fetch result without file content, the size limit error and a refused `../outside`.
 - [x] 2.8 Keep the package free of ToolUniverse without the extra. Verify: the full test suite, without the ToolUniverse tests, passes in a container without `tooluniverse`, and a test shows that `import biodbcore` and `biodbcore find` do not put `tooluniverse` in `sys.modules`.
 - [x] 2.9 Document the plugin in the README: `pip install ".[tooluniverse]"` from a clone, as the pip install of the core (the package is not on PyPI), `tu info BioDbCoRe_find_data`, and the data folder setting. Verify: the README commands run as written in Docker.
+- [x] 2.10 Make the setting `BIODBCORE_MAX_BYTES`, or its default of 2 GB, a ceiling for the MCP and ToolUniverse tools: `max_bytes` can only lower the limit, also for a file of unknown size, and the refusal names the setting, not `--max_bytes`. The CLI flag keeps going above the setting. Verify: unit tests for a higher and a lower `max_bytes` with and without the setting, for a file of unknown size, and for the CLI flag above the setting; MCP and ToolUniverse tests for the refusal text.
 
 ## 3. Milestone 3: proteins and structures (release 0.4.0)
 

@@ -17,6 +17,21 @@ Fetch SHALL refuse an item whose known total size is above the size limit (defau
 - **WHEN** a file without a known size passes the limit during download
 - **THEN** the download stops, the partial file is deleted and the fetch fails
 
+### Requirement: The setting is a ceiling for AI clients
+For a fetch through the MCP tools or the ToolUniverse tools, the size limit SHALL be the lower of the `max_bytes` argument and the setting `BIODBCORE_MAX_BYTES` (default 2 GB), also while a file of unknown size downloads. The refusal SHALL say that only the user can raise the limit with `BIODBCORE_MAX_BYTES`, and SHALL NOT name `--max_bytes`. The CLI flag `--max_bytes` MAY go above the setting.
+
+#### Scenario: A model asks for more
+- **WHEN** `BIODBCORE_MAX_BYTES` is 1 kB and `fetch_data` asks for an item of 3.6 kB with `max_bytes` 1GB
+- **THEN** nothing is written and the error ends with `The limit is 1 kB.` and `Only the user can raise the limit, with the setting BIODBCORE_MAX_BYTES.`
+
+#### Scenario: Unknown size through a tool
+- **WHEN** a file without a known size passes the setting during a `fetch_data` call with a higher `max_bytes`
+- **THEN** the download stops, the partial file is deleted and the error names `BIODBCORE_MAX_BYTES`
+
+#### Scenario: A person asks for more
+- **WHEN** `BIODBCORE_MAX_BYTES` is 5 kB and the user runs `biodbcore fetch` with `--max_bytes 20kB` for an item of 10 kB
+- **THEN** the item downloads
+
 ### Requirement: Only complete files reach the final path
 Fetch SHALL write to `<file>.part` and rename it to the final name only after the checks pass.
 

@@ -45,5 +45,5 @@ The server SHALL write only below the data folder (`BIODBCORE_DATA_DIR`), and SH
 Expected failures (nothing found, size limit, unknown organism, checksum mismatch) SHALL return a tool error with the same text as the CLI.
 
 #### Scenario: Size limit
-- **WHEN** `fetch_data` is called for an item above `max_bytes`
-- **THEN** the tool error shows the size and the `max_bytes` argument
+- **WHEN** `fetch_data` is called for an item above the size limit
+- **THEN** the tool error shows the size and the limit, and says that only the user can raise it with `BIODBCORE_MAX_BYTES`
