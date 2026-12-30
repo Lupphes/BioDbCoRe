@@ -139,7 +139,7 @@ Beside each file, BioDbCoRe writes:
 
 ### The size limit
 
-`fetch` refuses an item above 2 GB before it downloads anything, and tells you the option to add:
+`fetch` refuses an item above 2 GB before it downloads anything, and tells you the option to add. A file of unknown size (UniProt, AlphaFold, RCSB) stops when it passes the limit, the partial file is deleted, and `fetch` exits 1:
 
 ```console
 $ biodbcore fetch ncbi-genomes:GCF_000146045.2 --outdir data --max_bytes 1MB
@@ -164,7 +164,7 @@ Only the user can raise the limit, with the setting BIODBCORE_MAX_BYTES.
 - `fetch_data`: downloads the files of one item into the data folder, as `fetch` does. Its `subfolder` argument must stay inside the data folder. It sends progress, and a second call resumes a download that a client cancelled.
 - `list_sources`: lists the installed sources.
 
-The results hold items, paths, sizes and checks, never file content. A failure gives the same text as the CLI. Set the data folder with `BIODBCORE_DATA_DIR`. The size limit `BIODBCORE_MAX_BYTES` (default 2 GB) is a ceiling that the model cannot raise.
+The results hold items, paths, sizes and checks, never file content. A failure gives the same text as the CLI, except the size limit text, which names the setting. Set the data folder with `BIODBCORE_DATA_DIR`. The size limit `BIODBCORE_MAX_BYTES` (default 2 GB) is a ceiling that the model cannot raise.
 
 Claude Code, with pip:
 
@@ -242,7 +242,7 @@ uniprot       protein
 |---|---|
 | 0 | Done. This includes "nothing found". |
 | 1 | A source or a download failed, for example a checksum mismatch or an HTTP error. |
-| 2 | The command is not valid: an unknown option, organism, accession or item, an ambiguous name, no data folder, or an item above the size limit. |
+| 2 | The command is not valid: an unknown option, organism, accession or item, an ambiguous name, no data folder, or an item of known size above the size limit. |
 
 Messages go to stderr. Results go to stdout.
 

@@ -338,14 +338,14 @@ ToolUniverse tools (model input): `BioDbCoRe_find_data`, `BioDbCoRe_fetch_data`,
 {
   "name": "BioDbCoRe_find_data",
   "type": "BioDbCoReFindData",
-  "description": "Find biological data files (genome, reads, variants) for an organism or an accession. Returns items with source, size, format and checksum. Downloads nothing.",
+  "description": "Find biological data files (genome, reads, variants, protein, structure) for an organism or an accession. Returns items with source, size, format and checksum. Downloads nothing.",
   "parameter": {
     "type": "object",
     "properties": {
-      "kind": {"type": ["string", "null"], "description": "genome, reads or variants. Needed with organism or taxonomy_id."},
+      "kind": {"type": ["string", "null"], "description": "genome, reads, variants, protein or structure. Needed with organism or taxonomy_id. Structures are found by accession only."},
       "organism": {"type": ["string", "null"], "description": "Scientific name, for example Saccharomyces cerevisiae"},
       "taxonomy_id": {"type": ["integer", "null"], "description": "NCBI taxonomy id"},
-      "accession": {"type": ["string", "null"], "description": "GCF_, GCA_, SRR, ERR, DRR, ERZ or PRJEB accession"},
+      "accession": {"type": ["string", "null"], "description": "GCF_, GCA_, SRR, ERR, DRR, ERZ or PRJEB accession, UniProt accession such as P00330, AlphaFold id such as AF-P00330-F1, or PDB id such as 4W6Z"},
       "filters": {"type": ["object", "null"], "description": "Read filters: instrument_platform, library_strategy, minimum_coverage, maximum_coverage, genome_size_ungapped, include_subtaxa"},
       "max_results": {"type": ["integer", "null"], "description": "Most items to return, default 10"}
     },

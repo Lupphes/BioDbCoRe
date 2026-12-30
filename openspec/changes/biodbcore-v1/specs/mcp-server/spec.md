@@ -42,7 +42,7 @@ The server SHALL write only below the data folder (`BIODBCORE_DATA_DIR`), and SH
 - **THEN** the second call resumes from the size of the `.part` file
 
 ### Requirement: Errors the model can read
-Expected failures (nothing found, size limit, unknown organism, checksum mismatch) SHALL return a tool error with the same text as the CLI.
+Expected failures (nothing found, size limit, unknown organism, checksum mismatch) SHALL return a tool error with the same text as the CLI. Only the size limit text differs: it names the setting `BIODBCORE_MAX_BYTES`, not `--max_bytes`.
 
 #### Scenario: Size limit
 - **WHEN** `fetch_data` is called for an item above the size limit

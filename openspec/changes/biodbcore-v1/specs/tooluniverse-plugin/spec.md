@@ -21,7 +21,7 @@ The ToolUniverse tools SHALL call the same core functions as the MCP tools, with
 - **THEN** its data holds the same item as `biodbcore find --accession GCF_000146045.2 --json`
 
 ### Requirement: Results and errors
-A tool SHALL return `{"status": "success", "data": ...}` with metadata and paths only, never file content, and text from a source cut to 200 characters. An expected failure SHALL return `{"error": ...}` with the CLI text and SHALL NOT raise. Writes SHALL stay below the data folder.
+A tool SHALL return `{"status": "success", "data": ...}` with metadata and paths only, never file content, and text from a source cut to 200 characters. An expected failure SHALL return `{"error": ...}` with the CLI text, or for the size limit with the text of the MCP tool, and SHALL NOT raise. Writes SHALL stay below the data folder.
 
 #### Scenario: Size limit
 - **WHEN** `BioDbCoRe_fetch_data` is called for an item above the size limit
