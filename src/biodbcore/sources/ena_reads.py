@@ -1,4 +1,5 @@
 import json
+import logging
 import math
 from importlib.resources import files
 
@@ -7,7 +8,10 @@ from ..errors import SourceError, UsageError
 from ..model import Item, Kind, SourceAnswer
 from .ena import PORTAL, count, remote_files, search, search_counted
 
+log = logging.getLogger(__name__)
+
 DETAIL_BATCH = 50
+PROGRESS_FROM = 10_000
 MAX_RUNS = 500_000
 RANK_FIELDS = ("run_accession", "library_strategy", "instrument_platform", "base_count")
 FIELDS = (
@@ -62,6 +66,8 @@ class EnaReads:
             )
         if total == 0:
             return SourceAnswer([], 0)
+        if total >= PROGRESS_FROM:
+            log.info("Ranking %s run%s from ENA. A long list can take minutes.", f"{total:,}", "" if total == 1 else "s")
         ranked = sorted(search_counted(client, self.portal, "read_run", text, RANK_FIELDS, total), key=rank_key)
         top = [row["run_accession"] for row in ranked[:limit]]
         rows = {}

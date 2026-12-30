@@ -54,6 +54,8 @@ Fetch with: biodbcore fetch ena-variants:ERZ290008 --outdir <folder>
 
 Filters for reads: `--instrument_platform`, `--library_strategy`, `--minimum_coverage` and `--maximum_coverage` (with `--genome_size_ungapped`), and `--include_subtaxa`. `--max_results` sets the number of items (10 by default). `--json` gives the result as JSON. `biodbcore find --help` lists all options.
 
+A reads search gets every matching run from ENA to rank them. For yeast (258,780 runs) this took 25 s, and once more than 5 minutes. From 10,000 runs, a line on stderr says so. A filter such as `--library_strategy WGS` makes the list shorter.
+
 When nothing matches, `find` says so and exits 0:
 
 ```console

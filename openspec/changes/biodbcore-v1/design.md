@@ -225,6 +225,8 @@ The item holds the total and the ungapped length from the report (`total_sequenc
 
 ENA cannot sort. The reads source asks `/count` first, then gets all matching rows with few fields (`limit=0`), and ranks them locally. Rank: strategy (WGS, Synthetic-Long-Read, Hi-C, others), platform (PACBIO_SMRT, ILLUMINA, others), `base_count` descending, `run_accession` ascending. Then it gets full fields for the top rows. Above 500,000 rows it asks for filters. The default is the exact taxon (`tax_eq`). `--include_subtaxa` uses `tax_tree`.
 
+ENA is the limit of this search, not the ranking. Measured for taxonomy id 4932: 258,780 runs gave 9.5 MB of rows in 22.6 s of a 25.1 s search; with `--library_strategy WGS`, 120,405 runs gave 4.2 MB in 8.1 s of 9.3 s. Once, the same search took 328 s. The ranking needs all rows, and the fields are already the four that it uses, so no faster request gives the same ranking. From 10,000 runs, the source prints `Ranking 258,780 runs from ENA. A long list can take minutes.` on stderr before the long request.
+
 ### D5. One downloader
 
 `requests` with a stream, a `Range` header for an existing `.part`, timeouts of 10 s to connect and 60 s to read. It checks size and MD5, runs a gzip test when no MD5 exists, then renames. `filelock` gives a lock that the operating system releases after a crash. The prototype proved resume after `kill -9` and checksum refusal.

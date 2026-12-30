@@ -6,6 +6,7 @@ import pytest
 from biodbcore import cli
 from biodbcore.http import Client
 from biodbcore.organism import Resolver
+from biodbcore.sources import ena_reads
 from biodbcore.sources.ena_reads import EnaReads
 from biodbcore.sources.ena_variants import EnaVariants
 from biodbcore.sources.ncbi_genomes import NcbiGenomes
@@ -257,3 +258,13 @@ def test_unquoted_organism_name_asks_for_quotes(run, server, argv):
         '  biodbcore find --kind genome --organism "Saccharomyces cerevisiae"\n'
     )
     assert server.requests == []
+
+
+@pytest.mark.parametrize("progress_from,expected", [(1, "Ranking 1 run from ENA. A long list can take minutes.\n"), (2, "")])
+def test_long_reads_ranking_prints_a_progress_line_on_stderr(run, server, monkeypatch, progress_from, expected):
+    monkeypatch.setattr(ena_reads, "PROGRESS_FROM", progress_from)
+    server.add("/ena/count", handler=lambda q: "count\n1\n")
+    rank = "run_accession\tlibrary_strategy\tinstrument_platform\tbase_count\nSRR1\tWGS\tILLUMINA\t10\n"
+    server.add("/ena/search", handler=lambda q: rank if q["fields"].startswith("run_accession,library") else "")
+    code, out, err = run("find", "--kind", "reads", "--taxonomy_id", "4932")
+    assert (code, out, err) == (0, "SRR1 is left out: ENA gave no details for it.\n", expected)
