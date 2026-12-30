@@ -12,7 +12,8 @@ pytest.importorskip("mcp")
 
 from mcp import Client
 
-from biodbcore import toolset
+from biodbcore import core, toolset
+from biodbcore.errors import UsageError
 from biodbcore.http import Client as HttpClient
 from biodbcore.server import build_server
 from biodbcore.sources.ena_variants import EnaVariants
@@ -224,3 +225,11 @@ def test_stdio_session_writes_only_json_rpc_to_stdout(tmp_path):
     assert sorted(t["name"] for t in answers[2]["result"]["tools"]) == ["fetch_data", "find_data", "list_sources"]
     assert answers[3]["result"]["isError"] is True
     assert answers[3]["result"]["content"][0]["text"].startswith("Unknown accession: XYZ123")
+
+
+def test_nothing_found_keeps_the_warnings_of_failed_sources(monkeypatch):
+    found = core.FindResult("genome", searched=["g", "h"], warnings=["h failed: h is down"], message="No genome found for X in g, h.")
+    monkeypatch.setattr(core, "find", lambda **arguments: found)
+    with pytest.raises(UsageError) as error:
+        toolset.find_data(kind="genome", organism="X")
+    assert str(error.value) == "Warning: h failed: h is down\nNo genome found for X in g, h."
