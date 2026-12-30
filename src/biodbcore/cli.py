@@ -4,7 +4,7 @@ import logging
 import sys
 
 from . import __version__, core
-from .accessions import ALPHAFOLD, GENOME, PDB, PROTEIN, RUN, VARIANTS, matches
+from .accessions import ALPHAFOLD, GENOME, PROTEIN, RUN, VARIANTS, matches
 from .download import format_bytes
 from .errors import BioDbCoReError, UsageError, write_failure
 from .model import Kind
@@ -87,7 +87,7 @@ def _refuse_unquoted_organism(argv):
     words = [value] if equals else []
     end = index + 1
     for token in argv[end:]:
-        if token.startswith("-") or (len(words) > 0 and any(matches(p, token) for p in (GENOME, RUN, VARIANTS, PROTEIN, ALPHAFOLD, PDB))):
+        if token.startswith("-") or (len(words) > 0 and any(matches(p, token) for p in (GENOME, RUN, VARIANTS, PROTEIN, ALPHAFOLD))):
             break
         words.append(token)
         end += 1

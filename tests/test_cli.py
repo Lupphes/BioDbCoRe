@@ -381,3 +381,9 @@ def test_organism_words_stop_at_a_protein_accession(run, server):
     code, out, err = run("find", "--organism", "Saccharomyces", "cerevisiae", "P00330")
     assert (code, out) == (2, "")
     assert err.startswith('The organism name has a space. Put it in quotes:\n  biodbcore find P00330 --organism "Saccharomyces cerevisiae"')
+
+
+def test_strain_number_stays_in_the_organism_name(run, server):
+    code, out, err = run("find", "--kind", "genome", "--organism", "Synechocystis", "sp.", "PCC", "6803")
+    assert (code, out) == (2, "")
+    assert err == 'The organism name has a space. Put it in quotes:\n  biodbcore find --kind genome --organism "Synechocystis sp. PCC 6803"\n'
