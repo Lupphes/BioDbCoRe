@@ -7,6 +7,7 @@ from ..errors import UsageError
 from ..model import Item, Kind, SourceAnswer
 from .ena import PORTAL, count, remote_files, search
 
+DETAIL_BATCH = 50
 MAX_RUNS = 500_000
 RANK_FIELDS = ("run_accession", "library_strategy", "instrument_platform", "base_count")
 FIELDS = (
@@ -63,8 +64,10 @@ class EnaReads:
             return SourceAnswer([], 0)
         ranked = sorted(search(client, self.portal, "read_run", text, RANK_FIELDS), key=rank_key)
         top = [row["run_accession"] for row in ranked[:limit]]
-        wanted = " OR ".join(f'run_accession="{accession}"' for accession in top)
-        rows = {row["run_accession"]: row for row in search(client, self.portal, "read_run", wanted, FIELDS)}
+        rows = {}
+        for start in range(0, len(top), DETAIL_BATCH):
+            wanted = " OR ".join(f'run_accession="{accession}"' for accession in top[start : start + DETAIL_BATCH])
+            rows |= {row["run_accession"]: row for row in search(client, self.portal, "read_run", wanted, FIELDS)}
         return SourceAnswer([self._item(rows[a]) for a in top if a in rows], len(ranked))
 
     def query_text(self, taxonomy_id, filters):

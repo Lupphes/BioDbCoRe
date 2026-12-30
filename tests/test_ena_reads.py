@@ -157,3 +157,15 @@ def test_zero_runs(server):
     server.add("/ena/count", handler=lambda q: "count\n0\n")
     answer = find(server)
     assert answer.items == [] and answer.total == 0
+
+
+def test_details_are_asked_in_batches_of_50(server):
+    table = [
+        {"run_accession": f"SRR{n:07d}", "library_strategy": "WGS", "instrument_platform": "ILLUMINA", "base_count": str(n)}
+        for n in range(1, 121)
+    ]
+    serve(server, tsv(table))
+    answer = find(server, limit=120)
+    detail_queries = [q for q in queries(server, "/ena/search") if q.startswith("run_accession=")]
+    assert [q.count("run_accession=") for q in detail_queries] == [50, 50, 20]
+    assert [i.accession for i in answer.items] == [f"SRR{n:07d}" for n in range(120, 0, -1)]
