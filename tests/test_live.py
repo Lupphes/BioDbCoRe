@@ -62,3 +62,34 @@ def test_no_variants_for_e_coli(client):
     result = core.find(kind="variants", taxonomy_id=562, client=client)
     assert (result.items, result.warnings) == ([], [])
     assert result.message == "No variants found for Escherichia coli (562) in ena-variants."
+
+
+def test_mcp_stdio_client_finds_and_fetches_the_yeast_genome(tmp_path, downloaded):
+    import json
+    import shutil
+
+    import anyio
+    from mcp import Client as McpClient, StdioServerParameters
+
+    stdout = tmp_path / "stdout.jsonl"
+    server = StdioServerParameters(
+        command="sh",
+        args=["-c", f"{shutil.which('biodbcore')} serve | tee {stdout}"],
+        env={"BIODBCORE_DATA_DIR": str(tmp_path / "data"), "PATH": "/usr/local/bin:/usr/bin:/bin"},
+    )
+
+    async def go():
+        async with McpClient(server) as client:
+            tools = sorted(tool.name for tool in (await client.list_tools()).tools)
+            found = await client.call_tool("find_data", {"kind": "genome", "organism": "Saccharomyces cerevisiae"})
+            fetched = await client.call_tool("fetch_data", {"item": "ncbi-genomes:GCF_000146045.2"})
+            return tools, found, fetched
+
+    tools, found, fetched = anyio.run(go)
+    assert tools == ["fetch_data", "find_data", "list_sources"]
+    assert not found.is_error and not fetched.is_error
+    assert json.loads(found.content[0].text)["items"][0]["id"] == "ncbi-genomes:GCF_000146045.2"
+    files = json.loads(fetched.content[0].text)["files"]
+    assert [f["record"]["check"] for f in files] == ["md5"]
+    downloaded.append(files[0]["record"]["bytes"])
+    assert all(json.loads(line)["jsonrpc"] == "2.0" for line in stdout.read_text().splitlines())
