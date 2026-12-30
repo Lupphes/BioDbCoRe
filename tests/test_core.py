@@ -221,3 +221,23 @@ def test_parse_size(text, value):
 def test_parse_size_refuses_nonsense():
     with pytest.raises(UsageError, match="Invalid size"):
         core.parse_size("lots")
+
+
+def test_unknown_size_file_gets_only_the_room_the_known_files_leave(server, tmp_path):
+    unknown = server.add("/u.vcf.gz", b"u" * 8)
+    known = server.add("/k.vcf.gz", b"k" * 8)
+    files = [RemoteFile(unknown, "u.vcf.gz", None, None, "vcf.gz"), RemoteFile(known, "k.vcf.gz", 8, None, "vcf.gz")]
+    source = Stub("v", Kind.VARIANTS, [item("v", "X1", Kind.VARIANTS, files)])
+    with pytest.raises(FetchError, match="passed the size limit of 2 bytes"):
+        core.fetch("v:X1", outdir=tmp_path, max_bytes=10, client=CLIENT, sources=[source])
+
+
+def test_item_without_files_is_an_error(tmp_path):
+    empty = Item("ena-reads", "XRR1", Kind.READS, "t", ())
+    source = Stub("ena-reads", Kind.READS, [empty])
+    with pytest.raises(SourceError, match=r"^ena-reads gives no files for XRR1\.$"):
+        core.fetch("ena-reads:XRR1", outdir=tmp_path, client=CLIENT, sources=[source])
+
+
+def test_parse_size_keeps_decimal_bytes():
+    assert core.parse_size("1.001kB") == 1001

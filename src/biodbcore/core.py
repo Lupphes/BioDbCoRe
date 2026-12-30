@@ -1,6 +1,7 @@
 import math
 import os
 import re
+from decimal import Decimal
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -125,6 +126,8 @@ def fetch(item, outdir=None, max_bytes=None, *, client=None, sources=None):
     limit = parse_size(max_bytes if max_bytes is not None else os.environ.get("BIODBCORE_MAX_BYTES", DEFAULT_MAX_BYTES))
     client = client or Client()
     found = resolve_item(item, _sources(sources), client)
+    if not found.files:
+        raise SourceError(f"{found.source} gives no files for {found.accession}.")
     target = Path(folder) / str(found.kind) / found.accession
     pending = [f for f in found.files if not _is_present(target / f.name, f)]
     known = sum(f.bytes for f in pending if f.bytes is not None)
@@ -134,10 +137,11 @@ def fetch(item, outdir=None, max_bytes=None, *, client=None, sources=None):
             f"The limit is {format_bytes(limit)}.\nTo fetch it, add --max_bytes {_suggest(known)}."
         )
     outcomes = []
-    budget = limit
+    spare = limit - known
     for remote in found.files:
-        outcome = fetch_file(client, found, remote, target / remote.name, max_bytes=budget, query={"item": found.id})
-        budget -= outcome.record["bytes"] if outcome.status == "downloaded" else 0
+        outcome = fetch_file(client, found, remote, target / remote.name, max_bytes=spare, query={"item": found.id})
+        if remote.bytes is None and outcome.status == "downloaded":
+            spare -= outcome.record["bytes"]
         outcomes.append(outcome)
     return FetchResult(found, outcomes)
 
@@ -167,7 +171,7 @@ def parse_size(value):
     match = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*([kKmMgGtT]?[bB]?)\s*", str(value))
     if not match or match.group(2).upper() not in UNITS:
         raise UsageError(f"Invalid size: {value}. Use bytes or a unit, for example 500MB or 2GB.")
-    return int(float(match.group(1)) * UNITS[match.group(2).upper()])
+    return int(Decimal(match.group(1)) * UNITS[match.group(2).upper()])
 
 
 def _suggest(size):
