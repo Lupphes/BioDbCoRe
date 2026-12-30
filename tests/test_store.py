@@ -146,3 +146,27 @@ def test_existing_gzip_is_downloaded_again_when_the_source_gives_no_size_or_md5(
     final.write_bytes(gzip.compress(b"old"))
     assert fetch_file(Client(rates={"127.0.0.1": 1000.0}), item, remote, final).status == "downloaded"
     assert gzip.decompress(final.read_bytes()) == b"new"
+
+
+def damage(final):
+    data = bytearray(final.read_bytes())
+    data[100:104] = bytes(b ^ 0xFF for b in data[100:104])
+    final.write_bytes(bytes(data))
+
+
+@pytest.mark.parametrize("with_source_md5", [True, False])
+def test_damaged_present_file_is_downloaded_again(server, tmp_path, caplog, with_source_md5):
+    body = gzip.compress(os.urandom(50_000))
+    digest = hashlib.md5(body).hexdigest()
+    url = server.add("/v.vcf.gz", body)
+    remote = RemoteFile(url=url, name="v.vcf.gz", bytes=len(body), md5=digest if with_source_md5 else None, format="vcf.gz")
+    item = Item("ena-variants", "ERZ1", Kind.VARIANTS, "t", (remote,))
+    client = Client(rates={"127.0.0.1": 1000.0})
+    final = tmp_path / "v.vcf.gz"
+    fetch_file(client, item, remote, final)
+    damage(final)
+    with caplog.at_level("INFO", logger="biodbcore"):
+        outcome = fetch_file(client, item, remote, final)
+    assert (outcome.status, final.read_bytes()) == ("downloaded", body)
+    assert len(server.data_requests("/v.vcf.gz")) == 2
+    assert f"v.vcf.gz changed on disk: its MD5 is not {digest}. Downloading it again." in caplog.text

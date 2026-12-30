@@ -237,6 +237,8 @@ Layout: `<outdir>/<kind>/<accession>/<file>`, with the record next to each file.
 
 One JSON file next to each data file. One file per data file means no shared file to lock. Fields: `item`, `source`, `accession`, `url`, `bytes`, `md5_expected`, `md5_actual`, `check` (`md5`, `size`, `gzip`, `none`), `fetched_at` (UTC), `biodbcore_version`, `query`.
 
+A repeated fetch trusts a present file only after its MD5 matches the source, or the record when the source gives none. A changed file is downloaded again with the message `<file> changed on disk: its MD5 is not <md5>. Downloading it again.` This costs about 3 s per GB on an Apple M4 (measured on 1 GB in Docker), and up to 20 s per GB through a macOS Docker bind mount. The alternative, trusting the record and the size, was rejected: then `already present ... md5` claims a check that did not run.
+
 ### D7. MCP calls are synchronous
 
 `fetch_data` blocks until the files are done and sends progress notifications. A client timeout leaves a `.part` file, and the next call resumes it. Alternative: background jobs with a status call. Rejected for version 1: more state, and resume already covers a lost call.

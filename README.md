@@ -83,7 +83,7 @@ downloaded       data/reads/SRR28829774/SRR28829774_1.fastq.gz  md5
 downloaded       data/reads/SRR28829774/SRR28829774_2.fastq.gz  md5
 ```
 
-A second `fetch` of the same item downloads nothing:
+A second `fetch` of the same item downloads nothing. It computes the MD5 of each present file again (about 3 s per GB), and downloads a file again when its MD5 changed:
 
 ```console
 $ biodbcore fetch ena-reads:SRR28829774 --outdir data

@@ -47,12 +47,16 @@ def fetch_file(client, item, remote, final, max_bytes=None, query=None):
         if final.exists():
             record = read_record(final)
             if record_matches(record, remote, final):
-                return FileOutcome(final, "present", record)
-            check, digest = _check_existing(remote, final)
-            if check:
-                record = _record(item, remote, final.stat().st_size, digest, check, query)
-                write_record(final, record)
-                return FileOutcome(final, "checked", record)
+                expected = (remote.md5 or record.get("md5_actual") or "").lower()
+                if not expected or md5_of(final) == expected:
+                    return FileOutcome(final, "present", record)
+                log.info("%s changed on disk: its MD5 is not %s. Downloading it again.", remote.name, expected)
+            else:
+                check, digest = _check_existing(remote, final)
+                if check:
+                    record = _record(item, remote, final.stat().st_size, digest, check, query)
+                    write_record(final, record)
+                    return FileOutcome(final, "checked", record)
         size = format_bytes(remote.bytes) if remote.bytes is not None else "unknown size"
         log.info("Downloading %s (%s)", remote.name, size)
         result = download_held(client, remote, final, max_bytes=max_bytes)
