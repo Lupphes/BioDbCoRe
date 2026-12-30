@@ -84,10 +84,13 @@ class LocalServer:
                 )
                 route = server.routes.get(path)
                 if route is not None and route.handler is not None:
-                    answer = route.handler(query)
-                    status, body = answer if isinstance(answer, tuple) else (200, answer)
+                    wants_headers = "headers" in route.handler.__code__.co_varnames
+                    answer = route.handler(query, self.headers) if wants_headers else route.handler(query)
+                    status, body, headers = (answer + ({},))[:3] if isinstance(answer, tuple) else (200, answer, {})
                     body = body.encode() if isinstance(body, str) else body
                     self.send_response(status)
+                    for key, value in headers.items():
+                        self.send_header(key, value)
                     self.send_header("Content-Length", str(len(body)))
                     self.end_headers()
                     self.wfile.write(body)

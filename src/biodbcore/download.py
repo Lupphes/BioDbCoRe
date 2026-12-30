@@ -13,6 +13,7 @@ from .errors import FetchError, SourceError
 from .http import RETRIES
 
 CHUNK_SIZE = 1 << 16
+GZIP_MAGIC = b"\x1f\x8b"
 
 
 @dataclass(frozen=True)
@@ -86,8 +87,12 @@ def _transfer(client, remote, part, max_bytes):
         raise FetchError(str(error)) from None
     with response:
         if response.status_code == 416 and offset:
-            return digest.hexdigest(), offset
+            if remote.bytes == offset:
+                return digest.hexdigest(), offset
+            return _start_again(client, remote, part, max_bytes)
         if response.status_code == 206 and offset:
+            if not response.headers.get("Content-Range", "").startswith(f"bytes {offset}-"):
+                return _start_again(client, remote, part, max_bytes)
             mode = "ab"
         elif response.status_code == 200:
             mode, offset, digest = "wb", 0, hashlib.md5()
@@ -97,6 +102,13 @@ def _transfer(client, remote, part, max_bytes):
         with open(part, mode) as out:
             for chunk in response.iter_content(CHUNK_SIZE):
                 size += len(chunk)
+                if remote.bytes is not None and size > remote.bytes:
+                    out.close()
+                    part.unlink()
+                    raise FetchError(
+                        f"Size mismatch for {remote.name}: expected {remote.bytes} bytes, got more. "
+                        "The partial file is deleted."
+                    )
                 if remote.bytes is None and max_bytes is not None and size > max_bytes:
                     out.close()
                     part.unlink()
@@ -107,6 +119,11 @@ def _transfer(client, remote, part, max_bytes):
                 out.write(chunk)
                 digest.update(chunk)
     return digest.hexdigest(), size
+
+
+def _start_again(client, remote, part, max_bytes):
+    part.unlink()
+    return _transfer(client, remote, part, max_bytes)
 
 
 def verify(remote, path, size, digest):
@@ -131,6 +148,9 @@ def verify(remote, path, size, digest):
 
 
 def gzip_is_valid(path):
+    with open(path, "rb") as stream:
+        if stream.read(2) != GZIP_MAGIC:
+            return False
     try:
         with gzip.open(path, "rb") as stream:
             while stream.read(CHUNK_SIZE):

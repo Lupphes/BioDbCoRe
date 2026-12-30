@@ -187,3 +187,38 @@ def test_connection_that_keeps_dropping_fails_and_keeps_the_part_file(server, tm
     )
     assert (final.with_name("data.bin.part").stat().st_size, final.exists()) == (4 * 65_536, False)
     assert download(client(), file, final).path.read_bytes() == body
+
+
+def test_stale_part_longer_than_the_file_starts_again(server, tmp_path):
+    url = server.add("/f", BODY)
+    final = tmp_path / "data.bin"
+    final.with_name("data.bin.part").write_bytes(BODY + b"older and longer")
+    result = download(client(), remote(url, size=None, md5=None), final)
+    assert (result.check, final.read_bytes()) == ("none", BODY)
+
+
+def test_reply_for_another_range_starts_again(server, tmp_path):
+    def reply(query, headers):
+        if headers.get("Range"):
+            return 206, BODY[100:], {"Content-Range": f"bytes 100-{len(BODY) - 1}/{len(BODY)}"}
+        return 200, BODY
+
+    url = server.add("/f", handler=reply)
+    final = tmp_path / "data.bin"
+    final.with_name("data.bin.part").write_bytes(BODY[:5000])
+    assert download(client(), remote(url), final).path.read_bytes() == BODY
+    assert [r["headers"].get("Range") for r in server.data_requests("/f")] == ["bytes=5000-", None]
+
+
+def test_download_stops_when_the_file_passes_its_declared_size(server, tmp_path):
+    url = server.add("/f", BODY)
+    final = tmp_path / "data.bin"
+    with pytest.raises(FetchError, match=r"^Size mismatch for data.bin: expected 1000 bytes, got more. The partial"):
+        download(client(), remote(url, size=1000, md5=None), final)
+    assert not final.with_name("data.bin.part").exists()
+
+
+def test_empty_gzip_file_fails_the_check(server, tmp_path):
+    url = server.add("/x.gz", b"")
+    with pytest.raises(FetchError, match="is not a valid gzip file"):
+        download(client(), remote(url, name="x.gz", size=None, md5=None, fmt="gz"), tmp_path / "x.gz")
