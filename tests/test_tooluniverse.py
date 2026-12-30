@@ -5,7 +5,7 @@ import pytest
 
 from biodbcore import registry, toolset
 from biodbcore.sources.ena_variants import EnaVariants
-from test_server import serve_erz
+from test_server import RECORD_KEYS, serve_erz
 
 NAMES = ["BioDbCoRe_fetch_data", "BioDbCoRe_find_data", "BioDbCoRe_list_sources"]
 
@@ -73,6 +73,9 @@ def test_fetch_data_returns_paths_and_records_not_content(universe, server, tmp_
     assert vcf.exists()
     text = json.dumps(result)
     assert "chrI" not in text and "fileformat" not in text
+    assert sorted(result["data"]) == ["files", "item"]
+    assert [sorted(f) for f in result["data"]["files"]] == [["path", "record", "status"]] * 2
+    assert {key for f in result["data"]["files"] for key in f["record"]} == RECORD_KEYS
 
 
 def test_size_limit_is_an_error_result(universe, server, tmp_path, monkeypatch):

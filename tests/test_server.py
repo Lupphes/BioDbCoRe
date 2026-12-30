@@ -21,6 +21,9 @@ from conftest import saved
 
 VCF_PATH = "/ena-ftp/vol1/analysis/ERZ290/ERZ290008/WA_RM_2_T4.de_novo.vcf.gz"
 VCF_LINE = b"chrI\t100\t.\tA\tG\t50\tPASS\t.\n"
+RECORD_KEYS = {
+    "item", "source", "accession", "url", "bytes", "md5_expected", "md5_actual", "check", "fetched_at", "biodbcore_version", "query"
+}
 
 
 def serve_erz(server, vcf=None, title=None, **route):
@@ -124,6 +127,9 @@ def test_fetch_result_holds_paths_and_records_not_content(server, tmp_path, monk
     assert [f["record"]["check"] for f in data["files"]] == ["md5", "md5"]
     assert vcf.exists()
     assert "chrI" not in text and "fileformat" not in text
+    assert sorted(data) == ["files", "item"]
+    assert [sorted(f) for f in data["files"]] == [["path", "record", "status"]] * 2
+    assert {key for f in data["files"] for key in f["record"]} == RECORD_KEYS
 
 
 def test_source_text_is_cut_to_200_characters(server):
