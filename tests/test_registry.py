@@ -52,6 +52,7 @@ def test_broken_plugin_warns_once_and_others_still_load(install):
     install("broken", "biodbcore-brokenplugin")
     names, stderr = listed()
     assert "test-genomes" in names
+    assert "ncbi-genomes" in names
     assert "broken-source" not in names
     assert stderr.count("broken-source") == 1
     assert "this plugin is broken on purpose" in stderr

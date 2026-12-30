@@ -57,13 +57,25 @@ class Client:
             self.sleep(slot - now)
 
     def get(self, url, params=None, headers=None, stream=False):
+        return self.request("GET", url, params=params, headers=headers, stream=stream)
+
+    def head(self, url):
+        return self.request("HEAD", url, allow_redirects=True)
+
+    def request(self, method, url, params=None, headers=None, stream=False, allow_redirects=True):
         host = urlsplit(url).hostname or url
         merged = self.headers_for(url) | (headers or {})
         for attempt in range(RETRIES + 1):
             self._wait_for_slot(host)
             try:
-                response = self.session.get(
-                    url, params=params, headers=merged, stream=stream, timeout=(CONNECT_TIMEOUT, READ_TIMEOUT)
+                response = self.session.request(
+                    method,
+                    url,
+                    params=params,
+                    headers=merged,
+                    stream=stream,
+                    allow_redirects=allow_redirects,
+                    timeout=(CONNECT_TIMEOUT, READ_TIMEOUT),
                 )
             except (requests.Timeout, requests.ConnectionError) as error:
                 if attempt == RETRIES:

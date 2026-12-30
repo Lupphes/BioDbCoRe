@@ -1,0 +1,89 @@
+from ..accessions import GENOME, matches
+from ..errors import SourceError
+from ..model import Item, Kind, RemoteFile, SourceAnswer
+from ..organism import DATASETS
+
+LEVELS = {"Complete Genome": 0, "Chromosome": 1, "Scaffold": 2, "Contig": 3}
+PAGE_SIZE = 1000
+
+
+class NcbiGenomes:
+    name = "ncbi-genomes"
+    kind = Kind.GENOME
+
+    def __init__(self, api=DATASETS):
+        self.api = api
+
+    def accepts(self, accession):
+        return matches(GENOME, accession)
+
+    def find(self, query, client, limit):
+        if query.accession:
+            reports = self._reports(client, f"genome/accession/{query.accession}/dataset_report", {})
+            return SourceAnswer([self._item(client, r) for r in reports[:1]], min(len(reports), 1))
+        taxon = query.organism.taxonomy_id
+        path = f"genome/taxon/{taxon}/dataset_report"
+        references = self._reports(client, path, {"filters.reference_only": "true"})
+        if references:
+            ranked = sorted(references, key=lambda r: r["accession"])
+            return SourceAnswer([self._item(client, r, True) for r in ranked[:limit]], len(ranked))
+        others = self._reports(client, path, {})
+        if not others:
+            return SourceAnswer([], 0)
+        ranked = sorted(others, key=lambda r: (LEVELS.get(r["assembly_info"].get("assembly_level"), 9), r["accession"]))
+        note = f"No reference genome for {query.organism}. Other assemblies follow."
+        return SourceAnswer([self._item(client, r) for r in ranked[:limit]], len(ranked), [note])
+
+    def _reports(self, client, path, params):
+        response = client.get(f"{self.api}/{path}", params=params | {"page_size": PAGE_SIZE})
+        if response.status_code != 200:
+            raise SourceError(f"NCBI Datasets answered HTTP {response.status_code} for {path}.")
+        return response.json().get("reports", [])
+
+    def _item(self, client, report, reference=False):
+        accession = report["accession"]
+        folder = self._ftp_folder(client, accession)
+        name = folder.rstrip("/").rsplit("/", 1)[1] + "_genomic.fna.gz"
+        md5, size = self._md5(client, folder, name), self._size(client, folder + name)
+        if md5 is None and size is None:
+            raise SourceError(f"The NCBI folder of {accession} has no file {name}.")
+        file = RemoteFile(url=folder + name, name=name, bytes=size, md5=md5, format="fna.gz")
+        info, stats = report["assembly_info"], report.get("assembly_stats", {})
+        details = {
+            "organism": report["organism"].get("organism_name"),
+            "taxonomy_id": report["organism"].get("tax_id"),
+            "assembly_name": info.get("assembly_name"),
+            "assembly_level": info.get("assembly_level"),
+            "genome_size": _integer(stats.get("total_sequence_length")),
+            "genome_size_ungapped": _integer(stats.get("total_ungapped_length")),
+        }
+        title = details["organism"] or accession
+        return Item(self.name, accession, self.kind, title, (file,), reference, info.get("assembly_name", ""), details)
+
+    def _ftp_folder(self, client, accession):
+        response = client.get(f"{self.api}/genome/accession/{accession}/links")
+        if response.status_code != 200:
+            raise SourceError(f"NCBI Datasets answered HTTP {response.status_code} for the links of {accession}.")
+        for link in response.json().get("assembly_links", []):
+            if link.get("assembly_link_type") == "FTP_LINK":
+                return link["resource_link"].rstrip("/") + "/"
+        raise SourceError(f"NCBI Datasets gives no FTP folder for {accession}.")
+
+    def _md5(self, client, folder, name):
+        response = client.get(folder + "md5checksums.txt")
+        if response.status_code != 200:
+            return None
+        for line in response.text.splitlines():
+            digest, _, path = line.strip().partition("  ")
+            if path.removeprefix("./") == name:
+                return digest
+        return None
+
+    def _size(self, client, url):
+        response = client.head(url)
+        length = response.headers.get("Content-Length")
+        return int(length) if response.status_code == 200 and length and length.isdigit() else None
+
+
+def _integer(value):
+    return int(value) if value is not None else None

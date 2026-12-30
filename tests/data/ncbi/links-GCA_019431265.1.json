@@ -1,0 +1,9 @@
+{
+ "assembly_links": [
+  {
+   "accession": "GCA_019431265.1",
+   "assembly_link_type": "FTP_LINK",
+   "resource_link": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/019/431/265/GCA_019431265.1_ASM1943126v1/"
+  }
+ ]
+}

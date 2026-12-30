@@ -56,7 +56,7 @@ class LocalServer:
         return f"{self.url}{path}"
 
     def data_requests(self, path):
-        return [r for r in self.requests if r["path"] == path]
+        return [r for r in self.requests if r["path"] == path and r.get("method", "GET") == "GET"]
 
     def _handler(self):
         server = self
@@ -64,6 +64,14 @@ class LocalServer:
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args):
                 pass
+
+            def do_HEAD(self):
+                path = unquote(urlsplit(self.path).path)
+                server.requests.append({"path": path, "full_path": self.path, "method": "HEAD", "headers": dict(self.headers)})
+                route = server.routes.get(path)
+                self.send_response(404 if route is None else 200)
+                self.send_header("Content-Length", "0" if route is None else str(len(route.body)))
+                self.end_headers()
 
             def do_GET(self):
                 parts = urlsplit(self.path)

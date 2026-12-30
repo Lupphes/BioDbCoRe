@@ -33,13 +33,13 @@ def test_client_name_and_timeouts(server, monkeypatch):
     url = server.add("/a", b"ok")
     client, _ = make_client()
     seen = {}
-    original = client.session.get
+    original = client.session.request
 
     def spy(*args, **kwargs):
         seen.update(kwargs)
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(client.session, "get", spy)
+    monkeypatch.setattr(client.session, "request", spy)
     client.get(url)
     assert server.requests[0]["headers"]["User-Agent"] == f"biodbcore/{biodbcore.__version__}"
     assert seen["timeout"] == (10, 60)
@@ -73,7 +73,7 @@ def test_timeouts_are_retried(server, monkeypatch):
 
     url = server.add("/a", b"ok")
     client, _ = make_client()
-    original = client.session.get
+    original = client.session.request
     calls = []
 
     def flaky(*args, **kwargs):
@@ -82,7 +82,7 @@ def test_timeouts_are_retried(server, monkeypatch):
             raise requests.ReadTimeout("slow")
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(client.session, "get", flaky)
+    monkeypatch.setattr(client.session, "request", flaky)
     assert client.get(url).content == b"ok"
     assert len(calls) == 2
 

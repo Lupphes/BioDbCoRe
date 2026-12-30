@@ -1,0 +1,24 @@
+{
+ "reports": [
+  {
+   "accession": "GCF_000240185.1",
+   "organism": {
+    "tax_id": 1125630,
+    "organism_name": "Klebsiella pneumoniae subsp. pneumoniae HS11286",
+    "infraspecific_names": {
+     "strain": "HS11286"
+    }
+   },
+   "assembly_info": {
+    "assembly_name": "ASM24018v2",
+    "assembly_level": "Complete Genome",
+    "refseq_category": "reference genome"
+   },
+   "assembly_stats": {
+    "total_sequence_length": "5682322",
+    "total_ungapped_length": "5682322"
+   }
+  }
+ ],
+ "total_count": 1
+}

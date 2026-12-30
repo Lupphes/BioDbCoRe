@@ -1,0 +1,43 @@
+{
+ "reports": [
+  {
+   "accession": "GCF_000005845.2",
+   "organism": {
+    "tax_id": 511145,
+    "organism_name": "Escherichia coli str. K-12 substr. MG1655",
+    "infraspecific_names": {
+     "strain": "K-12 substr. MG1655"
+    }
+   },
+   "assembly_info": {
+    "assembly_name": "ASM584v2",
+    "assembly_level": "Complete Genome",
+    "refseq_category": "reference genome"
+   },
+   "assembly_stats": {
+    "total_sequence_length": "4641652",
+    "total_ungapped_length": "4641652"
+   }
+  },
+  {
+   "accession": "GCF_000008865.2",
+   "organism": {
+    "tax_id": 386585,
+    "organism_name": "Escherichia coli O157:H7 str. Sakai",
+    "infraspecific_names": {
+     "strain": "Sakai substr. RIMD 0509952"
+    }
+   },
+   "assembly_info": {
+    "assembly_name": "ASM886v2",
+    "assembly_level": "Complete Genome",
+    "refseq_category": "reference genome"
+   },
+   "assembly_stats": {
+    "total_sequence_length": "5594605",
+    "total_ungapped_length": "5594605"
+   }
+  }
+ ],
+ "total_count": 2
+}

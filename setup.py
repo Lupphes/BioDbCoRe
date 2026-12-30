@@ -17,6 +17,11 @@ setup(
         "requests>=2.32",
         "filelock>=3.13",
     ],
+    entry_points={
+        "biodbcore.sources": [
+            "ncbi-genomes = biodbcore.sources.ncbi_genomes:NcbiGenomes",
+        ],
+    },
     python_requires=">=3.11",
     author="Ondřej Sloup",
     author_email="dev@lupphes.com",
