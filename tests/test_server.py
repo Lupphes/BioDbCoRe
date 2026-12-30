@@ -129,6 +129,25 @@ def test_list_sources(server):
     assert data == {"sources": [{"name": "ena-variants", "kind": "variants"}], "tools": []}
 
 
+
+def test_progress_rises_over_the_files_of_one_call(server, tmp_path, monkeypatch):
+    monkeypatch.setenv("BIODBCORE_DATA_DIR", str(tmp_path))
+    vcf = serve_erz(server)
+    seen = []
+
+    async def go():
+        async with Client(local_server(server)) as client:
+
+            async def progress(done, total, message):
+                seen.append((done, total, message))
+
+            return await client.call_tool("fetch_data", {"item": "ena-variants:ERZ290008"}, progress_callback=progress)
+
+    assert not anyio.run(go).is_error
+    done = [d for d, _, _ in seen]
+    assert done == sorted(set(done))
+    assert seen[-1] == (len(vcf) + 111, len(vcf) + 111, "WA_RM_2_T4.de_novo.vcf.gz.tbi")
+
 def test_cancelled_fetch_resumes_on_the_next_call(server, tmp_path, monkeypatch):
     monkeypatch.setenv("BIODBCORE_DATA_DIR", str(tmp_path))
     vcf = serve_erz(server, vcf=gzip.compress(os.urandom(400_000), compresslevel=0), chunk_size=4096, chunk_delay=0.02)

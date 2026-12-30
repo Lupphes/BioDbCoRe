@@ -41,14 +41,18 @@ def build_server(*, client=None, sources=None, resolver=None):
 
     @server.tool(name="fetch_data", description=toolset.FETCH_DESCRIPTION, structured_output=False)
     async def fetch_data(item: str, ctx: Context, subfolder: str | None = None, max_bytes: int | str | None = None) -> dict:
-        last = [0.0]
+        files = {}
+        sent = {"at": 0.0, "done": 0}
 
         def progress(name, done, total):
             anyio.from_thread.check_cancelled()
+            files[name] = (done, total)
+            overall = sum(d for d, _ in files.values())
+            sizes = [t for _, t in files.values()]
             now = time.monotonic()
-            if now - last[0] >= PROGRESS_INTERVAL or done == total:
-                last[0] = now
-                anyio.from_thread.run(ctx.report_progress, done, total, name)
+            if overall > sent["done"] and (now - sent["at"] >= PROGRESS_INTERVAL or done == total):
+                sent["at"], sent["done"] = now, overall
+                anyio.from_thread.run(ctx.report_progress, overall, None if None in sizes else sum(sizes), name)
 
         return await _in_thread(
             toolset.fetch_data,
