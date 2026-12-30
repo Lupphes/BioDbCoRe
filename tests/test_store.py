@@ -1,0 +1,77 @@
+import hashlib
+import json
+import os
+
+import biodbcore
+from biodbcore.http import Client
+from biodbcore.model import Item, Kind, RemoteFile
+from biodbcore.store import fetch_file, read_record, record_path
+
+BODY = os.urandom(50_000)
+MD5 = hashlib.md5(BODY).hexdigest()
+
+
+def setup(server, md5=MD5):
+    url = server.add("/v.vcf.gz", BODY)
+    remote = RemoteFile(url=url, name="v.vcf.gz", bytes=len(BODY), md5=md5, format="vcf.gz")
+    item = Item("ena-variants", "ERZ1", Kind.VARIANTS, "t", (remote,))
+    return Client(rates={"127.0.0.1": 1000.0}), item, remote
+
+
+def test_record_fields_after_fetch(server, tmp_path):
+    client, item, remote = setup(server)
+    final = tmp_path / "v.vcf.gz"
+    outcome = fetch_file(client, item, remote, final, query={"item": item.id})
+    assert outcome.status == "downloaded"
+    record = json.loads(record_path(final).read_text())
+    assert record_path(final).name == "v.vcf.gz.biodbcore.json"
+    assert record["item"] == "ena-variants:ERZ1"
+    assert record["source"] == "ena-variants"
+    assert record["accession"] == "ERZ1"
+    assert record["url"] == remote.url
+    assert record["bytes"] == len(BODY)
+    assert record["md5_expected"] == record["md5_actual"] == MD5
+    assert record["check"] == "md5"
+    assert record["fetched_at"].endswith("Z")
+    assert record["biodbcore_version"] == biodbcore.__version__
+    assert record["query"] == {"item": "ena-variants:ERZ1"}
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_second_fetch_sends_no_data_request(server, tmp_path):
+    client, item, remote = setup(server)
+    final = tmp_path / "v.vcf.gz"
+    fetch_file(client, item, remote, final)
+    outcome = fetch_file(client, item, remote, final)
+    assert outcome.status == "present"
+    assert len(server.data_requests("/v.vcf.gz")) == 1
+
+
+def test_final_file_without_record_and_wrong_md5_is_downloaded_again(server, tmp_path):
+    client, item, remote = setup(server)
+    final = tmp_path / "v.vcf.gz"
+    final.write_bytes(b"x" * len(BODY))
+    outcome = fetch_file(client, item, remote, final)
+    assert outcome.status == "downloaded"
+    assert final.read_bytes() == BODY
+    assert len(server.data_requests("/v.vcf.gz")) == 1
+
+
+def test_final_file_without_record_and_right_md5_gets_a_record(server, tmp_path):
+    client, item, remote = setup(server)
+    final = tmp_path / "v.vcf.gz"
+    final.write_bytes(BODY)
+    outcome = fetch_file(client, item, remote, final)
+    assert outcome.status == "checked"
+    assert read_record(final)["check"] == "md5"
+    assert server.data_requests("/v.vcf.gz") == []
+
+
+def test_record_of_other_size_is_not_trusted(server, tmp_path):
+    client, item, remote = setup(server)
+    final = tmp_path / "v.vcf.gz"
+    fetch_file(client, item, remote, final)
+    final.write_bytes(BODY[:-1])
+    outcome = fetch_file(client, item, remote, final)
+    assert outcome.status == "downloaded"
+    assert final.read_bytes() == BODY
