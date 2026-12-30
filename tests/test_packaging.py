@@ -11,11 +11,12 @@ def test_conda_recipe_matches_the_package():
     assert f'version: "{biodbcore.__version__}"' in meta
     assert "python >=3.11" in meta
     setup = (ROOT / "setup.py").read_text()
-    requirements = re.findall(r'"(\w[\w-]*>=[\d.]+)"', setup)
-    assert requirements == ["requests>=2.32", "filelock>=3.13"]
+    block = re.search(r"install_requires=\[(.*?)\]", setup, re.S).group(1)
+    requirements = re.findall(r'"([^"]+)"', block)
+    assert requirements == ["requests>=2.32", "filelock>=3.13", "mcp>=2.4.1,<3", "anyio>=4.9"]
     for requirement in requirements:
         name, version = requirement.split(">=")
-        assert f"{name} >={version}" in meta
+        assert f"- {name} >={version}\n" in meta
 
 
 def test_docker_image_runs_biodbcore():

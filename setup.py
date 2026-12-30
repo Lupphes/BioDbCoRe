@@ -17,6 +17,7 @@ setup(
         "requests>=2.32",
         "filelock>=3.13",
         "mcp>=2.4.1,<3",
+        "anyio>=4.9",
     ],
     extras_require={"tooluniverse": ["tooluniverse>=1.6.4,<2"]},
     entry_points={
