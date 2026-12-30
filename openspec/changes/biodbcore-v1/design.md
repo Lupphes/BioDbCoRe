@@ -244,7 +244,7 @@ A repeated fetch trusts a present file only after its MD5 matches the source, or
 
 ### D7. MCP calls are synchronous
 
-`fetch_data` blocks until the files are done and sends progress notifications. A client timeout leaves a `.part` file, and the next call resumes it. The download runs in a worker thread. After each 64 kB chunk it checks whether the client cancelled the call, and stops there, so the `.part` file stays. Progress goes out at most every 0.5 s, summed over the files of one call, so it only rises. The MCP SDK puts `Error executing tool <name>:` before a `ToolError`, so the server returns the error result itself, with the CLI text. Alternative: background jobs with a status call. Rejected for version 1: more state, and resume already covers a lost call.
+`fetch_data` blocks until the files are done and sends progress notifications. A client timeout leaves a `.part` file, and the next call resumes it. The download runs in a worker thread. After each 64 kB chunk it checks whether the client cancelled the call, and stops there, so the `.part` file stays. Progress goes out at most every 0.5 s, summed over the files of one call, so it only rises. The server holds one HTTP client for all calls, so the rate limit per host also holds for parallel calls. `find_data` refuses an unknown read filter name and a filter value of the wrong type, because a model, unlike argparse, can send any name. The MCP SDK puts `Error executing tool <name>:` before a `ToolError`, so the server returns the error result itself, with the CLI text. Alternative: background jobs with a status call. Rejected for version 1: more state, and resume already covers a lost call.
 
 ### D8. Plugin seam: Python entry points
 
@@ -370,8 +370,7 @@ A result is `{"status": "success", "data": {"items": [...], "total": 1}}` or `{"
 - ⚠️ Docker image size with BLAST+: not built.
 - ⚠️ RCSB search by UniProt accession, and that P00330 lists 4W6Z: other tools linked them, the RCSB search call was not run.
 - ⚠️ The FTP file name pattern `<accession>_<name>_genomic.fna.gz` for every assembly: checked for GCF_000146045.2 only.
-- ⚠️ An MCP client other than the prototype's small stdio client: not run.
-- ⚠️ ToolUniverse loading this package through `tooluniverse.plugins`: the loader code at v1.6.4 and `main` was read, not run. The prototype ran a workspace tool with the config in the decorator.
+- ⚠️ Claude Code and Claude Desktop as MCP clients: not run. The official MCP Python SDK client ran over stdio.
 - 💡 Windows: no POSIX-only call is planned, but nothing runs on Windows.
 - 💡 A plain push to master republishes 0.1.3: the workflow files say so, no run was watched.
 
