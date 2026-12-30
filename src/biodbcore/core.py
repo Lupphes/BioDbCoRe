@@ -162,10 +162,10 @@ def _find_accession(accession, kind, available, client, max_results):
 
 def fetch(item, outdir=None, max_bytes=None, *, subfolder=None, fixed_limit=False, progress=None, client=None, sources=None):
     folder = data_folder(outdir, subfolder)
-    setting = parse_size(os.environ.get("BIODBCORE_MAX_BYTES", DEFAULT_MAX_BYTES))
-    limit = setting if max_bytes is None else parse_size(max_bytes)
-    if fixed_limit:
-        limit = min(limit, setting)
+    limit = None if max_bytes is None else parse_size(max_bytes)
+    if limit is None or fixed_limit:
+        setting = parse_size(os.environ.get("BIODBCORE_MAX_BYTES", DEFAULT_MAX_BYTES))
+        limit = setting if limit is None else min(limit, setting)
     client = client or Client()
     found = resolve_item(item, _sources(sources), client)
     if not found.files:

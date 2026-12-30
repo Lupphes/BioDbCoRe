@@ -415,6 +415,13 @@ def test_fixed_limit_holds_while_a_file_of_unknown_size_downloads(server, tmp_pa
     assert not list(tmp_path.rglob("*.part")) and not list(tmp_path.rglob("x.fa.gz"))
 
 
+def test_cli_limit_does_not_read_the_setting(server, tmp_path, monkeypatch):
+    url = server.add("/x.fa.gz", BODY)
+    source = Stub("g", Kind.GENOME, [item("g", "X1", files=[RemoteFile(url, "x.fa.gz", len(BODY), MD5, "fa.gz")])])
+    monkeypatch.setenv("BIODBCORE_MAX_BYTES", "invalid")
+    assert core.fetch("g:X1", outdir=tmp_path, max_bytes="1MB", client=CLIENT, sources=[source]).files[0].status == "downloaded"
+
+
 def test_cli_limit_may_be_above_the_setting(server, tmp_path, monkeypatch):
     url = server.add("/x.fa.gz", BODY)
     source = Stub("g", Kind.GENOME, [item("g", "X1", files=[RemoteFile(url, "x.fa.gz", len(BODY), MD5, "fa.gz")])])
