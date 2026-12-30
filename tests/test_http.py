@@ -131,3 +131,11 @@ def test_package_source_holds_no_email_address():
         if path.is_file() and path.suffix in {".py", ".json"} and EMAIL.search(path.read_text())
     ]
     assert hits == []
+
+
+def test_broken_reply_is_retried_then_a_source_error(server):
+    url = server.add("/a", b"x" * 5000, drops=4, drop_after=100)
+    client, fake = make_client()
+    with pytest.raises(SourceError, match=r"^127.0.0.1 did not answer after 4 tries: ChunkedEncodingError.$"):
+        client.get(url)
+    assert (len(server.data_requests("/a")), fake.sleeps) == (4, [1, 2, 4])

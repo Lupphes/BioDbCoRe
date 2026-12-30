@@ -16,6 +16,7 @@ NCBI_DOMAIN = "ncbi.nlm.nih.gov"
 RATE_LIMITS = {NCBI_DOMAIN: 3.0, "ebi.ac.uk": 10.0, "rcsb.org": 2.0}
 NCBI_RATE_WITH_KEY = 8.0
 DEFAULT_RATE = 2.0
+RETRYABLE = (requests.Timeout, requests.ConnectionError, requests.exceptions.ChunkedEncodingError)
 
 
 def _in_domain(host, domain):
@@ -77,11 +78,13 @@ class Client:
                     allow_redirects=allow_redirects,
                     timeout=(CONNECT_TIMEOUT, READ_TIMEOUT),
                 )
-            except (requests.Timeout, requests.ConnectionError) as error:
+            except RETRYABLE as error:
                 if attempt == RETRIES:
                     raise SourceError(f"{host} did not answer after {RETRIES + 1} tries: {type(error).__name__}.")
                 self.sleep(2**attempt)
                 continue
+            except requests.RequestException as error:
+                raise SourceError(f"{host} failed: {type(error).__name__}: {error}") from None
             if response.status_code == 429 or response.status_code >= 500:
                 if attempt == RETRIES:
                     response.close()

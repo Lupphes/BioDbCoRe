@@ -5,9 +5,11 @@ import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
+import requests
 from filelock import FileLock, Timeout
 
 from .errors import FetchError, SourceError
+from .http import RETRIES
 
 CHUNK_SIZE = 1 << 16
 
@@ -37,12 +39,28 @@ def download(client, remote, final, max_bytes=None):
         raise FetchError(f"{remote.name} is already downloading in another process.") from None
     try:
         part = part_path(final)
-        digest, size = _transfer(client, remote, part, max_bytes)
+        digest, size = _transfer_with_resume(client, remote, part, max_bytes)
         check = verify(remote, part, size, digest)
         os.replace(part, final)
         return FileResult(final, size, digest, check)
     finally:
         lock.release()
+
+
+def _transfer_with_resume(client, remote, part, max_bytes):
+    for attempt in range(RETRIES + 1):
+        try:
+            return _transfer(client, remote, part, max_bytes)
+        except requests.RequestException as error:
+            failure = type(error).__name__
+            if attempt < RETRIES:
+                client.sleep(2**attempt)
+    done = part.stat().st_size if part.exists() else 0
+    total = f" of {format_bytes(remote.bytes)}" if remote.bytes is not None else ""
+    raise FetchError(
+        f"The download of {remote.name} stopped at {format_bytes(done)}{total} after {RETRIES + 1} tries "
+        f"({failure}). Run fetch again to continue."
+    )
 
 
 def _transfer(client, remote, part, max_bytes):

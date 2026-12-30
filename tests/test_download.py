@@ -19,7 +19,7 @@ MD5 = hashlib.md5(BODY).hexdigest()
 
 
 def client():
-    return Client(rates={"127.0.0.1": 1000.0})
+    return Client(rates={"127.0.0.1": 1000.0}, sleep=lambda seconds: None)
 
 
 def remote(url, name="data.bin", size=len(BODY), md5=MD5, fmt="bin"):
@@ -164,3 +164,26 @@ def _fetch_script(url, final):
         )
         """
     )
+
+
+def test_dropped_connection_resumes_from_the_part_file(server, tmp_path):
+    url = server.add("/f", BODY, drops=2, drop_after=70_000)
+    result = download(client(), remote(url), tmp_path / "data.bin")
+    assert (result.check, result.path.read_bytes()) == ("md5", BODY)
+    gets = server.data_requests("/f")
+    assert [r["headers"].get("Range") for r in gets] == [None, "bytes=65536-", "bytes=131072-"]
+
+
+def test_connection_that_keeps_dropping_fails_and_keeps_the_part_file(server, tmp_path):
+    body = os.urandom(600_000)
+    url = server.add("/f", body, drops=4, drop_after=70_000)
+    final = tmp_path / "data.bin"
+    file = remote(url, size=len(body), md5=hashlib.md5(body).hexdigest())
+    with pytest.raises(FetchError) as error:
+        download(client(), file, final)
+    assert str(error.value) == (
+        "The download of data.bin stopped at 262.1 kB of 600 kB after 4 tries (ChunkedEncodingError). "
+        "Run fetch again to continue."
+    )
+    assert (final.with_name("data.bin.part").stat().st_size, final.exists()) == (4 * 65_536, False)
+    assert download(client(), file, final).path.read_bytes() == body

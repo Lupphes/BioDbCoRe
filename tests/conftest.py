@@ -34,6 +34,8 @@ class Route:
     chunk_delay: float = 0.0
     responses: list = field(default_factory=list)
     handler: object = None
+    drops: int = 0
+    drop_after: int = 0
 
 
 class LocalServer:
@@ -128,6 +130,12 @@ class LocalServer:
             def _write(self, body, route):
                 import time
 
+                if route.drops:
+                    route.drops -= 1
+                    self.wfile.write(body[: route.drop_after])
+                    self.wfile.flush()
+                    self.close_connection = True
+                    return
                 if not route.chunk_size:
                     self.wfile.write(body)
                     return
