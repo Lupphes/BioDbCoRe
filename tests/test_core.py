@@ -161,6 +161,13 @@ def test_accession_without_items_in_several_sources():
     assert result.message == "Nothing found for P404 in uniprot, rcsb."
 
 
+def test_accession_of_a_plugin_kind_comes_after_the_built_in_kinds():
+    plugin = Stub("a-plugin", "expression", [item("a-plugin", "P1", "expression")], prefix="P")
+    proteins = Stub("uniprot", Kind.PROTEIN, [item("uniprot", "P1", Kind.PROTEIN)], prefix="P")
+    result = find(plugin, proteins, accession="P1")
+    assert [i.id for i in result.items] == ["uniprot:P1", "a-plugin:P1"]
+
+
 def test_unknown_accession():
     with pytest.raises(UsageError, match="Unknown accession: Q1"):
         find(Stub("g", Kind.GENOME), accession="Q1")

@@ -131,7 +131,10 @@ def _check_read_filters(filters):
 
 def _find_accession(accession, kind, available, client, max_results):
     order = list(Kind)
-    accepting = sorted((s for s in available if s.accepts(accession)), key=lambda s: (order.index(s.kind), s.name))
+    accepting = sorted(
+        (s for s in available if s.accepts(accession)),
+        key=lambda s: (order.index(s.kind) if s.kind in order else len(order), s.name),
+    )
     if not accepting:
         route(accession, [])
     asked = accepting if kind is None else [s for s in accepting if s.kind == str(kind)]
