@@ -119,6 +119,9 @@ The owner confirms this table.
 | Nothing of that kind for the organism (VCF for 562) | Zero items, exit 0, text `No variants found for Escherichia coli (562) in ena-variants.` |
 | Accession given (GCF_, SRR/ERR/DRR, ERZ, PRJEB, UniProt, PDB id) | The pattern selects the sources. Every source that accepts it answers: a UniProt accession gives the protein and its structures. `--kind` keeps one kind. An accession that no source accepts gives "unknown accession", exit 2. |
 | Structure by organism | Error "Structures are found by UniProt accession or PDB id, not by organism.", exit 2. |
+| Merged, demerged or deleted UniProt accession (Q15086, P62988) | No item, and a note that names the active accessions: `Q15086 is no longer an active UniProt entry (merged). Use P04637.` |
+| UniProt accession with isoform models in AlphaFold (P04637) | Every model is an item, `AF-P04637-F1` and `AF-P04637-2-F1` to `AF-P04637-9-F1`. |
+| Answer that is not JSON, or lacks a field | Source error with the source name. The other sources still answer. |
 | Organism without reviewed UniProt proteins | Zero items, exit 0, with the note `UniProt lists no reviewed proteins for <organism>.` |
 | More than 500,000 matching runs | Reads search stops and asks for filters, exit 2. Yeast without filters (258,780) passes. |
 | Coverage filter without a genome size | Error that names `--genome_size_ungapped`, exit 2. |
@@ -373,7 +376,8 @@ A result is `{"status": "success", "data": {"items": [...], "total": 1}}` or `{"
 - ⚠️ Strain ids other than 559292 with Datasets `reference_only`: one id tested.
 - ⚠️ AlphaFold `x-goog-hash` as a file MD5: not compared, so version 1 does not use it.
 - ⚠️ Docker image size with BLAST+: not built.
-- ⚠️ A UniProt secondary accession: the item takes the primary accession, so `fetch uniprot:<secondary>` says "Unknown item". Not tested against a live secondary accession.
+- ⚠️ A UniProt stream that stops early but ends as valid gzip: the gzip test passes. The live test compares the number of sequences with the UniProt count for one organism only.
+- ⚠️ More than 1,000 RCSB entries for one UniProt accession: `find` lists the newest 1,000 and gives the full total.
 - ⚠️ A PDB id in lower case: refused as an unknown accession. Only upper case is accepted.
 - ⚠️ The FTP file name pattern `<accession>_<name>_genomic.fna.gz` for every assembly: checked for GCF_000146045.2 only.
 - ⚠️ Claude Code and Claude Desktop as MCP clients: not run. The official MCP Python SDK client ran over stdio.
