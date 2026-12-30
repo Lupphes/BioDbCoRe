@@ -195,7 +195,7 @@ def data_folder(outdir=None, subfolder=None):
     folder = Path(folder)
     if not subfolder:
         return folder
-    if "\0" in subfolder:
+    if "\0" in os.fspath(subfolder):
         raise UsageError("Refused: the subfolder has a NUL character.")
     target = (folder / subfolder).resolve()
     if not target.is_relative_to(folder.resolve()):

@@ -1,5 +1,6 @@
 import hashlib
 import os
+from pathlib import Path
 
 import pytest
 
@@ -336,3 +337,10 @@ def test_subfolder_with_a_nul_character_is_refused(tmp_path):
     with pytest.raises(UsageError) as error:
         core.fetch("g:X1", outdir=tmp_path, subfolder="a\0b", sources=[])
     assert str(error.value) == "Refused: the subfolder has a NUL character."
+
+
+def test_subfolder_may_be_a_path(server, tmp_path):
+    url = server.add("/x.fa.gz", BODY)
+    source = Stub("g", Kind.GENOME, [item("g", "X1", files=[RemoteFile(url, "x.fa.gz", len(BODY), MD5, "fa.gz")])])
+    result = core.fetch("g:X1", outdir=tmp_path, subfolder=Path("yeast"), client=CLIENT, sources=[source])
+    assert result.files[0].path == tmp_path.resolve() / "yeast" / "genome" / "X1" / "x.fa.gz"
