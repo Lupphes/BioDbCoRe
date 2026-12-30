@@ -1,0 +1,133 @@
+import threading
+from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import pytest
+
+
+def pytest_addoption(parser):
+    parser.addoption("--live", action="store_true", help="also run the tests that call the real sources")
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "live: calls the real sources")
+
+
+def pytest_collection_modifyitems(config, items):
+    if config.getoption("--live"):
+        return
+    skip = pytest.mark.skip(reason="needs --live")
+    for item in items:
+        if "live" in item.keywords:
+            item.add_marker(skip)
+
+
+@dataclass
+class Route:
+    body: bytes = b""
+    status: int = 200
+    headers: dict = field(default_factory=dict)
+    ranges: bool = True
+    chunk_size: int = 0
+    chunk_delay: float = 0.0
+    responses: list = field(default_factory=list)
+
+
+class LocalServer:
+    def __init__(self):
+        self.routes = {}
+        self.requests = []
+        handler = self._handler()
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        self.httpd.daemon_threads = True
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+
+    @property
+    def url(self):
+        return f"http://127.0.0.1:{self.httpd.server_port}"
+
+    def add(self, path, body=b"", **kwargs):
+        if isinstance(body, str):
+            body = body.encode()
+        self.routes[path] = Route(body=body, **kwargs)
+        return f"{self.url}{path}"
+
+    def data_requests(self, path):
+        return [r for r in self.requests if r["path"] == path]
+
+    def _handler(self):
+        server = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                path = self.path.split("?", 1)[0]
+                server.requests.append({"path": path, "full_path": self.path, "headers": dict(self.headers)})
+                route = server.routes.get(path)
+                if route is None:
+                    self.send_response(404)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                status, headers = route.status, dict(route.headers)
+                if route.responses:
+                    status, headers = route.responses.pop(0)
+                if status != 200:
+                    self.send_response(status)
+                    for key, value in headers.items():
+                        self.send_header(key, value)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                body = route.body
+                range_header = self.headers.get("Range")
+                if route.ranges and range_header and range_header.startswith("bytes="):
+                    start = int(range_header[6:].split("-", 1)[0])
+                    if start >= len(body):
+                        self.send_response(416)
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return
+                    self.send_response(206)
+                    self.send_header("Content-Range", f"bytes {start}-{len(body) - 1}/{len(body)}")
+                    body = body[start:]
+                else:
+                    self.send_response(200)
+                for key, value in headers.items():
+                    self.send_header(key, value)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self._write(body, route)
+
+            def _write(self, body, route):
+                import time
+
+                if not route.chunk_size:
+                    self.wfile.write(body)
+                    return
+                for start in range(0, len(body), route.chunk_size):
+                    try:
+                        self.wfile.write(body[start : start + route.chunk_size])
+                        self.wfile.flush()
+                    except (BrokenPipeError, ConnectionResetError):
+                        return
+                    time.sleep(route.chunk_delay)
+
+        return Handler
+
+    def start(self):
+        self.thread.start()
+
+    def stop(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+
+@pytest.fixture
+def server():
+    local = LocalServer()
+    local.start()
+    yield local
+    local.stop()

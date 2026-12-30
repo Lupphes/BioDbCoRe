@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+cp -a /repo/. /work
+cd /work
+pip install --quiet --no-deps --no-build-isolation --root-user-action=ignore .
+exec python -m pytest -p no:cacheprovider tests "$@"
