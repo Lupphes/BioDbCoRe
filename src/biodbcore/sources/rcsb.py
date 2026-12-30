@@ -2,12 +2,14 @@ import json
 
 from ..accessions import PDB, PROTEIN, STRUCTURE_BY_ORGANISM, matches
 from ..errors import SourceError, UsageError
+from ..http import json_body
 from ..model import Item, Kind, RemoteFile, SourceAnswer
 
 SEARCH = "https://search.rcsb.org/rcsbsearch/v2/query"
 DATA = "https://data.rcsb.org/graphql"
 FILES = "https://files.rcsb.org/download"
 IDENTIFIERS = "rcsb_polymer_entity_container_identifiers.reference_sequence_identifiers"
+MAX_ROWS = 1000
 FIELDS = (
     "rcsb_id struct{title} exptl{method} "
     "rcsb_entry_info{resolution_combined deposited_polymer_monomer_count} rcsb_accession_info{initial_release_date}"
@@ -45,7 +47,7 @@ class Rcsb:
             },
             "return_type": "entry",
             "request_options": {
-                "paginate": {"start": 0, "rows": limit},
+                "paginate": {"start": 0, "rows": min(limit, MAX_ROWS)},
                 "sort": [{"sort_by": "rcsb_accession_info.initial_release_date", "direction": "desc"}],
             },
         }
@@ -54,19 +56,26 @@ class Rcsb:
             return [], 0
         if response.status_code != 200:
             raise SourceError(f"RCSB search answered HTTP {response.status_code} for {accession}.")
-        answer = response.json()
-        return [row["identifier"] for row in answer["result_set"]], answer["total_count"]
+        answer = json_body(response, "RCSB", accession)
+        try:
+            return [row["identifier"] for row in answer["result_set"]], answer["total_count"]
+        except (KeyError, TypeError) as error:
+            raise SourceError(f"RCSB gave an answer without {error} for {accession}.") from None
 
     def _entries(self, client, ids):
         listed = ",".join(f'"{i}"' for i in ids)
         response = client.get(self.data, params={"query": f"{{entries(entry_ids:[{listed}]){{{FIELDS}}}}}"})
         if response.status_code != 200:
             raise SourceError(f"RCSB answered HTTP {response.status_code} for {', '.join(ids)}.")
-        answer = response.json()
+        names = ", ".join(ids)
+        answer = json_body(response, "RCSB", names)
         if answer.get("errors"):
             raise SourceError("RCSB refused the query: " + "; ".join(e.get("message", "") for e in answer["errors"]))
-        found = {entry["rcsb_id"]: entry for entry in answer["data"]["entries"] or []}
-        return [self._item(found[i]) for i in ids if i in found]
+        try:
+            found = {entry["rcsb_id"]: entry for entry in answer["data"]["entries"] or []}
+            return [self._item(found[i]) for i in ids if i in found]
+        except (KeyError, TypeError, AttributeError) as error:
+            raise SourceError(f"RCSB gave an answer without {error} for {names}.") from None
 
     def _item(self, entry):
         accession = entry["rcsb_id"]

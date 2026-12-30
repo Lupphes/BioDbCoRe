@@ -106,3 +106,28 @@ def test_organism_is_refused_with_the_way_to_find_structures():
     with pytest.raises(UsageError) as error:
         Rcsb().find(Query(kind=Kind.STRUCTURE, organism=Organism(4932, "S")), CLIENT, 10)
     assert str(error.value) == STRUCTURE_BY_ORGANISM
+
+
+def test_rows_stay_within_the_rcsb_maximum(server):
+    server.add("/search", saved("rcsb/search-P00330.json"))
+    server.add("/graphql", saved("rcsb/entries-P00330.json"))
+    source(server).find(Query(accession="P00330"), CLIENT, 5000)
+    assert searched(server)[0]["request_options"]["paginate"] == {"start": 0, "rows": 1000}
+
+
+@pytest.mark.parametrize(
+    "path,body,message",
+    [
+        ("/search", "<html>busy</html>", "RCSB did not answer with JSON for P00330."),
+        ("/search", '{"total_count":1}', "RCSB gave an answer without 'result_set' for P00330."),
+        ("/graphql", "<html>busy</html>", "RCSB did not answer with JSON for 7NTM, 7KCB, 5ENV, 4W6Z."),
+        ("/graphql", '{"data":{"entries":[{"struct":{}}]}}', "RCSB gave an answer without 'rcsb_id' for 7NTM, 7KCB, 5ENV, 4W6Z."),
+    ],
+)
+def test_unexpected_answer_is_a_source_error(server, path, body, message):
+    server.add("/search", saved("rcsb/search-P00330.json"))
+    server.add("/graphql", saved("rcsb/entries-P00330.json"))
+    server.add(path, body)
+    with pytest.raises(SourceError) as error:
+        source(server).find(Query(accession="P00330"), CLIENT, 10)
+    assert str(error.value) == message
