@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: docker-publish
+  cancel-in-progress: false
+
 jobs:
   test:
     uses: ./.github/workflows/test.yml
@@ -37,8 +41,12 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          if docker manifest inspect "${IMAGE}:${VERSION}" >/dev/null 2>&1; then
+          if answer=$(docker manifest inspect "${IMAGE}:${VERSION}" 2>&1); then
             echo "${IMAGE}:${VERSION} exists. A published version is never overwritten." >&2
+            exit 1
+          fi
+          if ! grep -q "no such manifest" <<<"${answer}"; then
+            echo "Could not check whether ${IMAGE}:${VERSION} exists: ${answer}" >&2
             exit 1
           fi
 
