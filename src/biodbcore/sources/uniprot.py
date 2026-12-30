@@ -2,6 +2,7 @@ from urllib.parse import quote
 
 from ..accessions import PROTEIN, REVIEWED, matches
 from ..errors import SourceError
+from ..http import json_body
 from ..model import Item, Kind, RemoteFile, SourceAnswer
 
 REST = "https://rest.uniprot.org/uniprotkb"
@@ -28,9 +29,17 @@ class Uniprot:
 
     def _entry(self, client, accession):
         text = f"accession:{accession}"
-        rows = _search(client, self.rest, {"query": text, "fields": FIELDS, "format": "json"}).json()["results"]
-        items = [self._item(row) for row in rows]
-        return SourceAnswer(items, len(items))
+        answer = json_body(_search(client, self.rest, {"query": text, "fields": FIELDS, "format": "json"}), "UniProt", text)
+        items, notes = [], []
+        try:
+            for row in answer["results"]:
+                if row["entryType"] == "Inactive":
+                    notes.append(_inactive(row))
+                else:
+                    items.append(self._item(row))
+        except (KeyError, TypeError) as error:
+            raise SourceError(f"UniProt gave an answer without {error} for {accession}.") from None
+        return SourceAnswer(items, len(items), notes)
 
     def _item(self, row):
         accession = row["primaryAccession"]
@@ -49,7 +58,10 @@ class Uniprot:
     def _reviewed(self, client, taxonomy_id, organism):
         text = f"taxonomy_id:{taxonomy_id} AND reviewed:true"
         response = _search(client, self.rest, {"query": text, "size": 0, "format": "json"})
-        total = int(response.headers["X-Total-Results"])
+        try:
+            total = int(response.headers["X-Total-Results"])
+        except (KeyError, ValueError):
+            raise SourceError(f"UniProt gave no count of results for {text}.") from None
         if total == 0:
             return SourceAnswer([], 0, [f"UniProt lists no reviewed proteins for {organism}."])
         url = f"{self.rest}/stream?query={quote(text, safe='')}&format=fasta&compressed=true"
@@ -65,6 +77,15 @@ class Uniprot:
             details={"taxonomy_id": taxonomy_id, "proteins": total},
         )
         return SourceAnswer([item], 1)
+
+
+def _inactive(row):
+    reason = row.get("inactiveReason") or {}
+    text = f"{row['primaryAccession']} is no longer an active UniProt entry ({reason.get('inactiveReasonType', 'no reason given').lower()})."
+    replacements = reason.get("mergeDemergeTo") or []
+    if replacements:
+        text += " Use " + (", ".join(replacements[:-1]) + " or " if len(replacements) > 1 else "") + replacements[-1] + "."
+    return text
 
 
 def _search(client, rest, params):

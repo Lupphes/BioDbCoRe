@@ -1,5 +1,6 @@
 from ..accessions import GENOME, matches
 from ..errors import SourceError
+from ..http import json_body
 from ..model import Item, Kind, RemoteFile, SourceAnswer
 from ..organism import DATASETS
 
@@ -59,7 +60,7 @@ class NcbiGenomes:
         response = client.get(f"{self.api}/{path}", params=params | {"page_size": PAGE_SIZE})
         if response.status_code != 200:
             raise SourceError(f"NCBI Datasets answered HTTP {response.status_code} for {path}.")
-        answer = _json(response, path)
+        answer = json_body(response, "NCBI Datasets", path)
         reports = answer.get("reports", [])
         return reports, max(answer.get("total_count", 0), len(reports))
 
@@ -88,7 +89,7 @@ class NcbiGenomes:
         response = client.get(f"{self.api}/genome/accession/{accession}/links")
         if response.status_code != 200:
             raise Unusable(f"NCBI Datasets answered HTTP {response.status_code} for the links of {accession}.")
-        for link in _json(response, f"the links of {accession}").get("assembly_links", []):
+        for link in json_body(response, "NCBI Datasets", f"the links of {accession}").get("assembly_links", []):
             if link.get("assembly_link_type") == "FTP_LINK":
                 return link["resource_link"].rstrip("/") + "/"
         raise Unusable(f"NCBI Datasets gives no FTP folder for {accession}.")
@@ -107,13 +108,6 @@ class NcbiGenomes:
         response = client.head(url)
         length = response.headers.get("Content-Length")
         return int(length) if response.status_code == 200 and length and length.isdigit() else None
-
-
-def _json(response, what):
-    try:
-        return response.json()
-    except ValueError:
-        raise SourceError(f"NCBI Datasets did not answer with JSON for {what}.") from None
 
 
 def _is_reference(report):

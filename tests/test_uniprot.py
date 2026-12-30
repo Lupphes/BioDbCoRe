@@ -102,3 +102,37 @@ def test_organism_without_reviewed_proteins_gives_a_note(server):
     answer = source(server).find(Query(kind=Kind.PROTEIN, organism=Organism(1000, "Thiorhodospira")), CLIENT, 10)
     assert answer.items == [] and answer.total == 0
     assert answer.notes == ["UniProt lists no reviewed proteins for Thiorhodospira (1000)."]
+
+
+@pytest.mark.parametrize(
+    "accession,note",
+    [
+        ("Q15086", "Q15086 is no longer an active UniProt entry (merged). Use P04637."),
+        ("P62988", "P62988 is no longer an active UniProt entry (demerged). Use P0CG47, P0CG48, P62979 or P62987."),
+    ],
+)
+def test_inactive_accession_gives_a_note_and_no_item(server, accession, note):
+    server.add("/uniprotkb/search", saved(f"uniprot/search-{accession}.json"))
+    answer = source(server).find(Query(accession=accession), CLIENT, 10)
+    assert (answer.items, answer.total, answer.notes) == ([], 0, [note])
+
+
+def test_deleted_accession_gives_a_note(server):
+    row = '{"results":[{"entryType":"Inactive","primaryAccession":"P1A2B3","inactiveReason":{"inactiveReasonType":"DELETED"}}]}'
+    server.add("/uniprotkb/search", row)
+    answer = source(server).find(Query(accession="P1A2B3"), CLIENT, 10)
+    assert answer.notes == ["P1A2B3 is no longer an active UniProt entry (deleted)."]
+
+
+@pytest.mark.parametrize(
+    "body,message",
+    [
+        ("<html>busy</html>", "UniProt did not answer with JSON for accession:P00330."),
+        ('{"results":[{"entryType":"UniProtKB reviewed (Swiss-Prot)"}]}', "UniProt gave an answer without 'primaryAccession' for P00330."),
+    ],
+)
+def test_unexpected_answer_is_a_source_error(server, body, message):
+    server.add("/uniprotkb/search", body)
+    with pytest.raises(SourceError) as error:
+        source(server).find(Query(accession="P00330"), CLIENT, 10)
+    assert str(error.value) == message

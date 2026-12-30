@@ -107,6 +107,13 @@ class _Session(requests.Session):
             prepared_request.headers.pop("api-key", None)
 
 
+def json_body(response, service, what):
+    try:
+        return response.json()
+    except ValueError:
+        raise SourceError(f"{service} did not answer with JSON for {what}.") from None
+
+
 def _retry_after(response):
     value = response.headers.get("Retry-After", "").strip()
     if value.isdigit():
