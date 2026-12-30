@@ -109,6 +109,19 @@ def test_arguments_outside_the_schema_are_not_passed_on(universe, server):
     assert result["status"] == "success"
 
 
+def test_calls_share_one_http_client(universe, monkeypatch):
+    from biodbcore.http import Client
+    from biodbcore.tooluniverse.tools import BioDbCoReFetchData, BioDbCoReFindData
+
+    seen = []
+    record = staticmethod(lambda **arguments: seen.append(arguments["client"]) or {})
+    monkeypatch.setattr(BioDbCoReFindData, "function", record)
+    monkeypatch.setattr(BioDbCoReFetchData, "function", record)
+    BioDbCoReFindData(configs()["BioDbCoRe_find_data"]).run({"accession": "ERZ290008"})
+    BioDbCoReFetchData(configs()["BioDbCoRe_fetch_data"]).run({"item": "ena-variants:ERZ290008"})
+    assert isinstance(seen[0], Client) and seen[0] is seen[1]
+
+
 def test_unwritable_data_folder_gives_the_cli_text(universe, server, tmp_path, monkeypatch):
     blocker = tmp_path / "afile"
     blocker.write_text("")

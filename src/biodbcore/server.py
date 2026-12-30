@@ -10,11 +10,13 @@ from mcp.types import CallToolResult, TextContent
 
 from . import __version__, toolset
 from .errors import BioDbCoReError
+from .http import Client
 
 PROGRESS_INTERVAL = 0.5
 
 
 def build_server(*, client=None, sources=None, resolver=None):
+    client = client or Client()
     server = MCPServer("biodbcore", version=__version__, log_level=None)
 
     @server.tool(name="find_data", description=toolset.FIND_DESCRIPTION, structured_output=False)

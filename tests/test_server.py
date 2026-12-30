@@ -67,6 +67,15 @@ def test_tool_names_and_descriptions():
     }
 
 
+def test_calls_share_one_http_client(monkeypatch):
+    seen = []
+    monkeypatch.setattr(toolset, "find_data", lambda **arguments: seen.append(arguments["client"]) or {})
+    mcp_server = build_server(sources=[])
+    call(mcp_server, "find_data", {"accession": "ERZ290008"})
+    call(mcp_server, "find_data", {"accession": "ERZ290009"})
+    assert isinstance(seen[0], HttpClient) and seen[0] is seen[1]
+
+
 def test_unwritable_data_folder_gives_the_cli_text(server, tmp_path, monkeypatch):
     blocker = tmp_path / "afile"
     blocker.write_text("")
