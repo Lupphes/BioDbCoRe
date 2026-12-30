@@ -21,6 +21,7 @@ setup(
         "biodbcore.sources": [
             "ncbi-genomes = biodbcore.sources.ncbi_genomes:NcbiGenomes",
             "ena-reads = biodbcore.sources.ena_reads:EnaReads",
+            "ena-variants = biodbcore.sources.ena_variants:EnaVariants",
         ],
     },
     python_requires=">=3.11",
