@@ -1,9 +1,12 @@
 FROM python:3.12-slim
 
-ENV PYTHONUNBUFFERED=1
+ENV PYTHONUNBUFFERED=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    BIODBCORE_DATA_DIR=/data
 
 WORKDIR /app
 COPY setup.py README.md LICENSE /app/
 COPY src /app/src
 RUN pip install --no-cache-dir --root-user-action=ignore . && rm -rf /app
 WORKDIR /data
+ENTRYPOINT ["biodbcore"]
