@@ -1,0 +1,63 @@
+import pytest
+
+from biodbcore import core
+from biodbcore.http import Client
+from biodbcore.organism import Resolver
+
+pytestmark = pytest.mark.live
+LIMIT = 200 * 10**6
+SMALL_RUN = "SRR28829774"
+
+
+@pytest.fixture(scope="module")
+def client():
+    return Client()
+
+
+@pytest.fixture(scope="module")
+def downloaded():
+    total = []
+    yield total
+    assert sum(total) < LIMIT
+
+
+def test_name_resolution(client):
+    assert Resolver().resolve(client, organism="Saccharomyces cerevisiae").taxonomy_id == 4932
+
+
+def test_klebsiella_reference(client):
+    result = core.find(kind="genome", taxonomy_id=573, client=client)
+    assert result.items[0].accession == "GCF_000240185.1"
+
+
+def test_yeast_reference_genome_with_ncbi_md5(client, tmp_path, downloaded):
+    result = core.find(kind="genome", organism="Saccharomyces cerevisiae", client=client)
+    item = result.items[0]
+    assert item.id == "ncbi-genomes:GCF_000146045.2" and item.reference
+    fetched = core.fetch(item.id, outdir=tmp_path, client=client)
+    record = fetched.files[0].record
+    assert record["md5_actual"] == "88c38b957b721dfc50e6c4df03b6242e"
+    assert record["check"] == "md5"
+    downloaded.append(record["bytes"])
+
+
+def test_small_ena_run_with_md5(client, tmp_path, downloaded):
+    fetched = core.fetch(f"ena-reads:{SMALL_RUN}", outdir=tmp_path, client=client)
+    for outcome in fetched.files:
+        assert outcome.record["check"] == "md5"
+        assert outcome.record["md5_actual"] == outcome.record["md5_expected"]
+        downloaded.append(outcome.record["bytes"])
+
+
+def test_erz290008_vcf(client, tmp_path, downloaded):
+    fetched = core.fetch("ena-variants:ERZ290008", outdir=tmp_path, client=client)
+    vcf = fetched.files[0].record
+    assert vcf["bytes"] == 3539
+    assert vcf["md5_actual"] == vcf["md5_expected"] == "36052d147021bec68b00bc6c01b516be"
+    downloaded.extend(outcome.record["bytes"] for outcome in fetched.files)
+
+
+def test_no_variants_for_e_coli(client):
+    result = core.find(kind="variants", taxonomy_id=562, client=client)
+    assert result.items == []
+    assert result.message == "No variants found for Escherichia coli (562) in ena-variants."
