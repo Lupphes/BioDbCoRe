@@ -344,3 +344,37 @@ def test_subfolder_may_be_a_path(server, tmp_path):
     source = Stub("g", Kind.GENOME, [item("g", "X1", files=[RemoteFile(url, "x.fa.gz", len(BODY), MD5, "fa.gz")])])
     result = core.fetch("g:X1", outdir=tmp_path, subfolder=Path("yeast"), client=CLIENT, sources=[source])
     assert result.files[0].path == tmp_path.resolve() / "yeast" / "genome" / "X1" / "x.fa.gz"
+
+
+FIXED_HINT = "Only the user can raise the limit, with the setting BIODBCORE_MAX_BYTES."
+
+
+@pytest.mark.parametrize(("setting", "asked", "limit"), [(None, "5GB", "2 GB"), ("5kB", "1GB", "5 kB"), ("1GB", "5kB", "5 kB")])
+def test_fixed_limit_is_the_lower_of_the_request_and_the_setting(server, tmp_path, monkeypatch, setting, asked, limit):
+    url = server.add("/x.fa.gz", BODY)
+    size = 3_000_000_000 if setting is None else 6_000
+    source = Stub("g", Kind.GENOME, [item("g", "X1", files=[RemoteFile(url, "x.fa.gz", size, MD5, "fa.gz")])])
+    if setting:
+        monkeypatch.setenv("BIODBCORE_MAX_BYTES", setting)
+    with pytest.raises(UsageError) as error:
+        core.fetch("g:X1", outdir=tmp_path, max_bytes=asked, fixed_limit=True, client=CLIENT, sources=[source])
+    assert str(error.value).endswith(f"The limit is {limit}.\n{FIXED_HINT}")
+    assert "--max_bytes" not in str(error.value)
+    assert server.requests == []
+
+
+def test_fixed_limit_holds_while_a_file_of_unknown_size_downloads(server, tmp_path, monkeypatch):
+    url = server.add("/x.fa.gz", BODY)
+    source = Stub("g", Kind.GENOME, [item("g", "X1", files=[RemoteFile(url, "x.fa.gz", None, None, "fa.gz")])])
+    monkeypatch.setenv("BIODBCORE_MAX_BYTES", "5kB")
+    with pytest.raises(FetchError) as error:
+        core.fetch("g:X1", outdir=tmp_path, max_bytes="1GB", fixed_limit=True, client=CLIENT, sources=[source])
+    assert str(error.value) == f"x.fa.gz passed the size limit of 5 kB during download. The partial file is deleted.\n{FIXED_HINT}"
+    assert not list(tmp_path.rglob("*.part")) and not list(tmp_path.rglob("x.fa.gz"))
+
+
+def test_cli_limit_may_be_above_the_setting(server, tmp_path, monkeypatch):
+    url = server.add("/x.fa.gz", BODY)
+    source = Stub("g", Kind.GENOME, [item("g", "X1", files=[RemoteFile(url, "x.fa.gz", len(BODY), MD5, "fa.gz")])])
+    monkeypatch.setenv("BIODBCORE_MAX_BYTES", "5kB")
+    assert core.fetch("g:X1", outdir=tmp_path, max_bytes="20kB", client=CLIENT, sources=[source]).files[0].status == "downloaded"

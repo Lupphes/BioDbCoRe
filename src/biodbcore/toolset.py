@@ -24,7 +24,7 @@ ARGUMENTS = {
     "max_results": "Most items to return, default 10",
     "item": "Item id from find_data, for example ncbi-genomes:GCF_000146045.2",
     "subfolder": "Folder below the data folder (BIODBCORE_DATA_DIR)",
-    "max_bytes": "Size limit in bytes or with a unit, for example 500MB. Default 2GB",
+    "max_bytes": "A lower size limit, in bytes or with a unit, for example 500MB. It cannot go above the setting BIODBCORE_MAX_BYTES, default 2GB",
 }
 TEXT_LIMIT = 200
 
@@ -48,7 +48,7 @@ def find_data(kind=None, organism=None, taxonomy_id=None, accession=None, filter
 
 def fetch_data(item, subfolder=None, max_bytes=None, progress=None, **context):
     try:
-        result = core.fetch(item, max_bytes=max_bytes, subfolder=subfolder, progress=progress, **context)
+        result = core.fetch(item, max_bytes=max_bytes, subfolder=subfolder, fixed_limit=True, progress=progress, **context)
     except OSError as error:
         raise FetchError(write_failure(error)) from error
     data = result.to_dict()

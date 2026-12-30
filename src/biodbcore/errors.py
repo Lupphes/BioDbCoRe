@@ -10,6 +10,10 @@ class FetchError(BioDbCoReError):
     exit_code = 1
 
 
+class SizeLimitError(FetchError):
+    exit_code = 1
+
+
 class SourceError(BioDbCoReError):
     exit_code = 1
 

@@ -25,7 +25,7 @@
       "properties": {
         "item": {"type": "string", "description": "Item id from find_data, for example ncbi-genomes:GCF_000146045.2"},
         "subfolder": {"type": ["string", "null"], "description": "Folder below the data folder (BIODBCORE_DATA_DIR)"},
-        "max_bytes": {"type": ["integer", "string", "null"], "description": "Size limit in bytes or with a unit, for example 500MB. Default 2GB"}
+        "max_bytes": {"type": ["integer", "string", "null"], "description": "A lower size limit, in bytes or with a unit, for example 500MB. It cannot go above the setting BIODBCORE_MAX_BYTES, default 2GB"}
       },
       "required": ["item"]
     }

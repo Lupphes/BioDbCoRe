@@ -83,7 +83,16 @@ def test_size_limit_is_an_error_result(universe, server, tmp_path, monkeypatch):
     monkeypatch.setenv("BIODBCORE_DATA_DIR", str(tmp_path))
     serve_erz(server, vcf=b"v" * 3539)
     result = run(universe, "BioDbCoRe_fetch_data", item="ena-variants:ERZ290008", max_bytes="1kB")
-    assert result == {"error": "Refused: ERZ290008 has 2 files, 3.6 kB in total. The limit is 1 kB.\nTo fetch it, add --max_bytes 4kB."}
+    assert result == {"error": "Refused: ERZ290008 has 2 files, 3.6 kB in total. The limit is 1 kB.\nOnly the user can raise the limit, with the setting BIODBCORE_MAX_BYTES."}
+    assert not any(tmp_path.iterdir())
+
+
+def test_max_bytes_cannot_raise_the_setting(universe, server, tmp_path, monkeypatch):
+    monkeypatch.setenv("BIODBCORE_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("BIODBCORE_MAX_BYTES", "1kB")
+    serve_erz(server, vcf=b"v" * 3539)
+    result = run(universe, "BioDbCoRe_fetch_data", item="ena-variants:ERZ290008", max_bytes="1GB")
+    assert result == {"error": "Refused: ERZ290008 has 2 files, 3.6 kB in total. The limit is 1 kB.\nOnly the user can raise the limit, with the setting BIODBCORE_MAX_BYTES."}
     assert not any(tmp_path.iterdir())
 
 

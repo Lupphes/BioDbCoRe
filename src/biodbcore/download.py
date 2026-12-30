@@ -9,7 +9,7 @@ from pathlib import Path
 import requests
 from filelock import FileLock, Timeout
 
-from .errors import FetchError, SourceError
+from .errors import FetchError, SizeLimitError, SourceError
 from .http import RETRIES
 
 CHUNK_SIZE = 1 << 16
@@ -112,7 +112,7 @@ def _transfer(client, remote, part, max_bytes, progress):
                 if remote.bytes is None and max_bytes is not None and size > max_bytes:
                     out.close()
                     part.unlink()
-                    raise FetchError(
+                    raise SizeLimitError(
                         f"{remote.name} passed the size limit of {format_bytes(max_bytes)} during download. "
                         "The partial file is deleted."
                     )

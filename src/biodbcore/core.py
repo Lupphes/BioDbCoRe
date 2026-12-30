@@ -9,7 +9,7 @@ from pathlib import Path
 from . import registry
 from .accessions import route
 from .download import format_bytes
-from .errors import SourceError, UsageError
+from .errors import SizeLimitError, SourceError, UsageError
 from .http import Client
 from .model import Kind, Query
 from .organism import AmbiguousOrganism, Resolver
@@ -17,6 +17,7 @@ from .store import FileOutcome, fetch_file, present_record
 
 DEFAULT_MAX_RESULTS = 10
 DEFAULT_MAX_BYTES = 2 * 10**9
+FIXED_LIMIT_HINT = "Only the user can raise the limit, with the setting BIODBCORE_MAX_BYTES."
 READ_FILTERS = {
     "include_subtaxa": ((bool,), "true or false"),
     "instrument_platform": ((str,), "text"),
@@ -140,9 +141,12 @@ def _find_accession(accession, kind, available, client, max_results):
     return result
 
 
-def fetch(item, outdir=None, max_bytes=None, *, subfolder=None, progress=None, client=None, sources=None):
+def fetch(item, outdir=None, max_bytes=None, *, subfolder=None, fixed_limit=False, progress=None, client=None, sources=None):
     folder = data_folder(outdir, subfolder)
-    limit = parse_size(max_bytes if max_bytes is not None else os.environ.get("BIODBCORE_MAX_BYTES", DEFAULT_MAX_BYTES))
+    setting = parse_size(os.environ.get("BIODBCORE_MAX_BYTES", DEFAULT_MAX_BYTES))
+    limit = setting if max_bytes is None else parse_size(max_bytes)
+    if fixed_limit:
+        limit = min(limit, setting)
     client = client or Client()
     found = resolve_item(item, _sources(sources), client)
     if not found.files:
@@ -154,7 +158,8 @@ def fetch(item, outdir=None, max_bytes=None, *, subfolder=None, progress=None, c
     if known > limit:
         raise UsageError(
             f"Refused: {found.accession} has {len(pending)} file{'' if len(pending) == 1 else 's'}, {format_bytes(known)} in total. "
-            f"The limit is {format_bytes(limit)}.\nTo fetch it, add --max_bytes {_suggest(known)}."
+            f"The limit is {format_bytes(limit)}.\n"
+            + (FIXED_LIMIT_HINT if fixed_limit else f"To fetch it, add --max_bytes {_suggest(known)}.")
         )
     outcomes = []
     spare = limit - known
@@ -164,15 +169,20 @@ def fetch(item, outdir=None, max_bytes=None, *, subfolder=None, progress=None, c
         if present[remote.name] is not None:
             outcomes.append(FileOutcome(target / remote.name, "present", present[remote.name]))
             continue
-        outcome = fetch_file(
-            client,
-            found,
-            remote,
-            target / remote.name,
-            max_bytes=spare,
-            query={"item": found.id},
-            progress=_over_item(progress, finished, whole),
-        )
+        try:
+            outcome = fetch_file(
+                client,
+                found,
+                remote,
+                target / remote.name,
+                max_bytes=spare,
+                query={"item": found.id},
+                progress=_over_item(progress, finished, whole),
+            )
+        except SizeLimitError as error:
+            if fixed_limit:
+                raise SizeLimitError(f"{error}\n{FIXED_LIMIT_HINT}") from error
+            raise
         finished += outcome.record["bytes"]
         if remote.bytes is None and outcome.status == "downloaded":
             spare -= outcome.record["bytes"]
