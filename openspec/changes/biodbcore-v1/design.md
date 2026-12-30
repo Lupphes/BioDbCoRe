@@ -244,7 +244,7 @@ A repeated fetch trusts a present file only after its MD5 matches the source, or
 
 ### D7. MCP calls are synchronous
 
-`fetch_data` blocks until the files are done and sends progress notifications. A client timeout leaves a `.part` file, and the next call resumes it. Alternative: background jobs with a status call. Rejected for version 1: more state, and resume already covers a lost call.
+`fetch_data` blocks until the files are done and sends progress notifications. A client timeout leaves a `.part` file, and the next call resumes it. The download runs in a worker thread. After each 64 kB chunk it checks whether the client cancelled the call, and stops there, so the `.part` file stays. Progress goes out at most every 0.5 s, summed over the files of one call, so it only rises. The MCP SDK puts `Error executing tool <name>:` before a `ToolError`, so the server returns the error result itself, with the CLI text. Alternative: background jobs with a status call. Rejected for version 1: more state, and resume already covers a lost call.
 
 ### D8. Plugin seam: Python entry points
 
@@ -276,7 +276,7 @@ BLAST+ is found on `PATH`. The Docker image installs it. pip and conda do not, b
 
 ToolUniverse 1.6.4 and its `main` branch (code read on 2026-12-30) load pip packages that declare an entry point in the group `tooluniverse.plugins`. ToolUniverse imports each `.py` file of the named package, so `@register_tool` runs, and loads the tool configs from its `data/*.json` files. Its tool guide (`skills/tooluniverse-custom-tool`) names this "Option B, plugin package".
 
-Decision: this package declares the entry point `biodbcore = "biodbcore.tooluniverse"`. That package holds only the tool module and `data/biodbcore_tools.json`. The extra `tooluniverse` adds `tooluniverse>=1.6.4,<2`. Without the extra, nothing imports ToolUniverse, and nothing loads the entry point. The prototype proved a `@register_tool` class that calls the same functions, in a workspace file.
+Decision: this package declares the entry point `biodbcore = "biodbcore.tooluniverse"`. That package holds only the tool module and `data/biodbcore_tools.json`. The extra `tooluniverse` adds `tooluniverse>=1.6.4,<2`. Without the extra, nothing imports ToolUniverse, and nothing loads the entry point. The prototype proved a `@register_tool` class that calls the same functions, in a workspace file. The MCP server and the plugin call the same functions in `biodbcore.toolset`, which also holds the descriptions and cuts source text to 200 characters. The plugin passes on only the arguments in its JSON config. ToolUniverse 1.6.4 is also its latest release (PyPI, 2026-12-30); the plugin checks also passed against its `main` branch on that day.
 
 | Option | What it needs | Tests | Licence | Dependencies | Verdict |
 |---|---|---|---|---|---|
@@ -319,7 +319,7 @@ MCP tool descriptions (model input):
 | `blast_local` | Run local BLAST+ for one sequence against a FASTA file in the data folder. Returns the top hits. |
 | `list_sources` | List the data sources and tools that are installed, with the kinds each one serves. |
 
-Arguments: `find_data(kind, organism, taxonomy_id, accession, filters, max_results=10)`, with one of `organism`, `taxonomy_id` or `accession`. `fetch_data(item, subfolder, max_bytes)`. `blast_local(sequence, database, max_hits=10, evalue=1e-5)`. `list_sources()`.
+Arguments: `find_data(kind, organism, taxonomy_id, accession, filters, max_results=10)`, with one of `organism`, `taxonomy_id` or `accession`, and `kind` with `organism` or `taxonomy_id`. `fetch_data(item, subfolder, max_bytes)`. `blast_local(sequence, database, max_hits=10, evalue=1e-5)`. `list_sources()`.
 
 Text from a source (study titles, descriptions) goes to the model as data, cut to 200 characters. On 0.3.0 the kinds in the `find_data` description are only those installed.
 
@@ -333,13 +333,14 @@ ToolUniverse tools (model input): `BioDbCoRe_find_data`, `BioDbCoRe_fetch_data`,
   "parameter": {
     "type": "object",
     "properties": {
-      "kind": {"type": "string", "description": "genome, reads or variants"},
-      "organism": {"type": ["string", "null"], "description": "Scientific name"},
+      "kind": {"type": ["string", "null"], "description": "genome, reads or variants. Needed with organism or taxonomy_id."},
+      "organism": {"type": ["string", "null"], "description": "Scientific name, for example Saccharomyces cerevisiae"},
       "taxonomy_id": {"type": ["integer", "null"], "description": "NCBI taxonomy id"},
-      "accession": {"type": ["string", "null"], "description": "GCF_, SRR, ERR, DRR, ERZ or PRJEB accession"},
+      "accession": {"type": ["string", "null"], "description": "GCF_, GCA_, SRR, ERR, DRR, ERZ or PRJEB accession"},
+      "filters": {"type": ["object", "null"], "description": "Read filters: instrument_platform, library_strategy, minimum_coverage, maximum_coverage, genome_size_ungapped, include_subtaxa"},
       "max_results": {"type": ["integer", "null"], "description": "Most items to return, default 10"}
     },
-    "required": ["kind"]
+    "required": []
   }
 }
 ```
