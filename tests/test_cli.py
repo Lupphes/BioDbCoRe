@@ -240,3 +240,20 @@ def test_notes_are_shown_when_no_item_is_left(run, server):
     server.add("/ena/search", handler=lambda q: rank if q["fields"].startswith("run_accession,library") else "")
     code, out, err = run("find", "--kind", "reads", "--taxonomy_id", "4932")
     assert (code, out) == (0, "SRR1 is left out: ENA gave no details for it.\n")
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ("find", "--kind", "genome", "--organism", "Saccharomyces", "cerevisiae"),
+        ("find", "--organism=Saccharomyces", "cerevisiae", "--kind", "genome"),
+    ],
+)
+def test_unquoted_organism_name_asks_for_quotes(run, server, argv):
+    code, out, err = run(*argv)
+    assert (code, out) == (2, "")
+    assert err == (
+        "The organism name has a space. Put it in quotes:\n"
+        '  biodbcore find --kind genome --organism "Saccharomyces cerevisiae"\n'
+    )
+    assert server.requests == []

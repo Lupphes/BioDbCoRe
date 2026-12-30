@@ -4,6 +4,7 @@ import logging
 import sys
 
 from . import __version__, core
+from .accessions import GENOME, RUN, VARIANTS, matches
 from .download import format_bytes
 from .errors import BioDbCoReError, UsageError
 from .model import Kind
@@ -43,10 +44,12 @@ def build_parser():
 
 
 def main(argv=None, *, client=None, sources=None, resolver=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
     args = build_parser().parse_args(argv)
     _configure_logging()
     try:
         if args.command == "find":
+            _refuse_unquoted_organism(args, argv)
             return _find(args, client, sources, resolver)
         if args.command == "fetch":
             return _fetch(args, client, sources)
@@ -60,6 +63,23 @@ def main(argv=None, *, client=None, sources=None, resolver=None):
     except KeyboardInterrupt:
         print("Stopped. A partial file stays as .part and the next fetch resumes it.", file=sys.stderr)
         return 130
+
+
+def _refuse_unquoted_organism(args, argv):
+    stray = args.accession_argument
+    if not args.organism or not stray or any(matches(p, stray) for p in (GENOME, RUN, VARIANTS)):
+        return
+    rest = []
+    skip = False
+    for token in argv:
+        if skip:
+            skip = False
+        elif token == "--organism":
+            skip = True
+        elif not token.startswith("--organism=") and token != stray:
+            rest.append(token)
+    command = " ".join(["biodbcore", *rest, "--organism", f'"{args.organism} {stray}"'])
+    raise UsageError(f"The organism name has a space. Put it in quotes:\n  {command}")
 
 
 def _find(args, client, sources, resolver):
