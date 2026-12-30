@@ -33,6 +33,7 @@ def test_publishing_runs_only_on_a_version_tag_after_the_tests():
         assert "needs: test" in publish, name
         assert "if: startsWith(github.ref, 'refs/tags/v')" in publish, name
         assert "cancel-in-progress: false" in text, name
+        assert "publish-${{ github.ref_name }}" in text, name
 
 
 def test_no_step_deletes_or_overwrites_a_published_version():
