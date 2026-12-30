@@ -129,7 +129,8 @@ def test_fetch_result_holds_paths_and_records_not_content(server, tmp_path, monk
     assert "chrI" not in text and "fileformat" not in text
     assert sorted(data) == ["files", "item"]
     assert [sorted(f) for f in data["files"]] == [["path", "record", "status"]] * 2
-    assert {key for f in data["files"] for key in f["record"]} == RECORD_KEYS
+    assert [set(f["record"]) for f in data["files"]] == [RECORD_KEYS] * 2
+    assert [f["record"]["query"] for f in data["files"]] == [{"item": "ena-variants:ERZ290008"}] * 2
 
 
 def test_source_text_is_cut_to_200_characters(server):

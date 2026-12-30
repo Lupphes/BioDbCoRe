@@ -75,7 +75,8 @@ def test_fetch_data_returns_paths_and_records_not_content(universe, server, tmp_
     assert "chrI" not in text and "fileformat" not in text
     assert sorted(result["data"]) == ["files", "item"]
     assert [sorted(f) for f in result["data"]["files"]] == [["path", "record", "status"]] * 2
-    assert {key for f in result["data"]["files"] for key in f["record"]} == RECORD_KEYS
+    assert [set(f["record"]) for f in result["data"]["files"]] == [RECORD_KEYS] * 2
+    assert [f["record"]["query"] for f in result["data"]["files"]] == [{"item": "ena-variants:ERZ290008"}] * 2
 
 
 def test_size_limit_is_an_error_result(universe, server, tmp_path, monkeypatch):
