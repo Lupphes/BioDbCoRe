@@ -16,6 +16,7 @@ setup(
     install_requires=[
         "requests>=2.32",
         "filelock>=3.13",
+        "mcp>=2.4.1,<3",
     ],
     entry_points={
         "console_scripts": ["biodbcore = biodbcore.cli:main"],

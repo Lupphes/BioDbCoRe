@@ -38,6 +38,7 @@ def build_parser():
     fetch.add_argument("--max_bytes", help="size limit, for example 500MB (default: BIODBCORE_MAX_BYTES or 2GB)")
     fetch.add_argument("--json", action="store_true", help="write the result as JSON")
 
+    commands.add_parser("serve", help="run the MCP server over stdio")
     sources = commands.add_parser("sources", help="list the installed sources")
     sources.add_argument("--json", action="store_true", help="write the result as JSON")
     return parser
@@ -58,6 +59,11 @@ def main(argv=None, *, client=None, sources=None, resolver=None):
             return _find(args, client, sources, resolver)
         if args.command == "fetch":
             return _fetch(args, client, sources)
+        if args.command == "serve":
+            from .server import serve
+
+            serve()
+            return 0
         return _sources(args, sources)
     except BioDbCoReError as error:
         print(error, file=sys.stderr)

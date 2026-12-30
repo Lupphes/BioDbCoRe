@@ -21,11 +21,13 @@ requirements:
     - python >=3.11
     - requests >=2.32
     - filelock >=3.13
+    - mcp >=2.4.1,<3
 
 test:
   commands:
     - biodbcore --help
     - biodbcore sources
+    - biodbcore serve --help
 
 about:
   home: https://github.com/Lupphes/BioDbCoRe

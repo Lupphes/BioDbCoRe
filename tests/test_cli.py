@@ -158,10 +158,10 @@ def test_sources_lists_the_built_in_sources(run):
 def test_help_lists_the_commands_and_no_mode():
     run = subprocess.run(["biodbcore", "--help"], capture_output=True, text=True)
     assert run.returncode == 0
-    for command in ("find", "fetch", "sources"):
+    for command in ("find", "fetch", "serve", "sources"):
         assert command in run.stdout
     assert "--mode" not in run.stdout
-    assert "serve" not in run.stdout and "blast" not in run.stdout
+    assert "blast" not in run.stdout
 
 
 def test_failed_only_source_exits_1(run, server):

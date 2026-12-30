@@ -1,0 +1,196 @@
+import gzip
+import hashlib
+import json
+import os
+import subprocess
+import sys
+
+import anyio
+import pytest
+
+pytest.importorskip("mcp")
+
+from mcp import Client
+
+from biodbcore import toolset
+from biodbcore.http import Client as HttpClient
+from biodbcore.server import build_server
+from biodbcore.sources.ena_variants import EnaVariants
+from conftest import saved
+
+VCF_PATH = "/ena-ftp/vol1/analysis/ERZ290/ERZ290008/WA_RM_2_T4.de_novo.vcf.gz"
+VCF_LINE = b"chrI\t100\t.\tA\tG\t50\tPASS\t.\n"
+
+
+def serve_erz(server, vcf=None, title=None, **route):
+    vcf = vcf if vcf is not None else gzip.compress(b"##fileformat=VCFv4.2\n" + VCF_LINE * 2000)
+    index = b"i" * 111
+    text = saved("ena/variants-ERZ290008.tsv", server)
+    text = text.replace("3539;111", f"{len(vcf)};111")
+    text = text.replace("36052d147021bec68b00bc6c01b516be", hashlib.md5(vcf).hexdigest())
+    text = text.replace("52bdb764f826f2773805747ee65290f6", hashlib.md5(index).hexdigest())
+    if title is not None:
+        text = text.replace("De_novo_variant_detection_33", title)
+    server.add("/ena/search", handler=lambda q: text)
+    server.add(VCF_PATH, vcf, **route)
+    server.add(VCF_PATH + ".tbi", index)
+    return vcf
+
+
+def local_server(server):
+    return build_server(client=HttpClient(rates={"127.0.0.1": 1000.0}), sources=[EnaVariants(portal=f"{server.url}/ena")])
+
+
+def call(mcp_server, name, arguments=None):
+    async def go():
+        async with Client(mcp_server) as client:
+            return await client.call_tool(name, arguments or {})
+
+    return anyio.run(go)
+
+
+def text_of(result):
+    return "".join(block.text for block in result.content)
+
+
+def test_tool_names_and_descriptions():
+    async def go():
+        async with Client(build_server(sources=[])) as client:
+            return (await client.list_tools()).tools
+
+    tools = {tool.name: tool.description for tool in anyio.run(go)}
+    assert tools == {
+        "find_data": toolset.FIND_DESCRIPTION,
+        "fetch_data": toolset.FETCH_DESCRIPTION,
+        "list_sources": toolset.SOURCES_DESCRIPTION,
+    }
+
+
+def test_find_data_by_accession(server):
+    serve_erz(server)
+    result = call(local_server(server), "find_data", {"accession": "ERZ290008"})
+    assert not result.is_error
+    data = json.loads(text_of(result))
+    assert [item["id"] for item in data["items"]] == ["ena-variants:ERZ290008"]
+    assert data["total"] == 1
+
+
+def test_fetch_result_holds_paths_and_records_not_content(server, tmp_path, monkeypatch):
+    monkeypatch.setenv("BIODBCORE_DATA_DIR", str(tmp_path))
+    serve_erz(server)
+    result = call(local_server(server), "fetch_data", {"item": "ena-variants:ERZ290008"})
+    assert not result.is_error
+    text = text_of(result)
+    data = json.loads(text)
+    vcf = tmp_path / "variants" / "ERZ290008" / "WA_RM_2_T4.de_novo.vcf.gz"
+    assert [f["path"] for f in data["files"]] == [str(vcf), str(vcf) + ".tbi"]
+    assert [f["record"]["check"] for f in data["files"]] == ["md5", "md5"]
+    assert vcf.exists()
+    assert "chrI" not in text and "fileformat" not in text
+
+
+def test_source_text_is_cut_to_200_characters(server):
+    serve_erz(server, title="x" * 500)
+    data = json.loads(text_of(call(local_server(server), "find_data", {"accession": "ERZ290008"})))
+    assert data["items"][0]["title"] == "x" * 200
+
+
+def test_subfolder_outside_the_data_folder_is_refused(server, tmp_path, monkeypatch):
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    monkeypatch.setenv("BIODBCORE_DATA_DIR", str(data_dir))
+    serve_erz(server)
+    result = call(local_server(server), "fetch_data", {"item": "ena-variants:ERZ290008", "subfolder": "../outside"})
+    assert result.is_error
+    assert text_of(result) == "Refused: ../outside is a path outside the data folder."
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["data"] and not any(data_dir.iterdir())
+    assert server.requests == []
+
+
+def test_size_limit_is_a_tool_error_with_the_cli_text(server, tmp_path, monkeypatch):
+    monkeypatch.setenv("BIODBCORE_DATA_DIR", str(tmp_path))
+    serve_erz(server, vcf=b"v" * 3539)
+    result = call(local_server(server), "fetch_data", {"item": "ena-variants:ERZ290008", "max_bytes": "1kB"})
+    assert result.is_error
+    assert text_of(result) == "Refused: ERZ290008 has 2 files, 3.6 kB in total. The limit is 1 kB.\nTo fetch it, add --max_bytes 4kB."
+    assert not any(tmp_path.iterdir())
+
+
+def test_nothing_found_is_a_tool_error(server):
+    server.add("/ena/search", handler=lambda q: "analysis_accession\n")
+    result = call(local_server(server), "find_data", {"accession": "ERZ999999"})
+    assert result.is_error
+    assert text_of(result) == "Nothing found for ERZ999999 in ena-variants."
+
+
+def test_list_sources(server):
+    data = json.loads(text_of(call(local_server(server), "list_sources")))
+    assert data == {"sources": [{"name": "ena-variants", "kind": "variants"}], "tools": []}
+
+
+def test_cancelled_fetch_resumes_on_the_next_call(server, tmp_path, monkeypatch):
+    monkeypatch.setenv("BIODBCORE_DATA_DIR", str(tmp_path))
+    vcf = serve_erz(server, vcf=gzip.compress(os.urandom(400_000), compresslevel=0), chunk_size=4096, chunk_delay=0.02)
+    part = tmp_path / "variants" / "ERZ290008" / "WA_RM_2_T4.de_novo.vcf.gz.part"
+    mcp_server = local_server(server)
+    seen = []
+
+    async def go():
+        async with Client(mcp_server) as client:
+            with anyio.CancelScope() as scope:
+
+                async def progress(done, total, message):
+                    seen.append((done, total, message))
+                    if done >= 100_000:
+                        scope.cancel()
+
+                await client.call_tool("fetch_data", {"item": "ena-variants:ERZ290008"}, progress_callback=progress)
+            assert scope.cancelled_caught
+            await anyio.sleep(0.5)
+            received = part.stat().st_size
+            server.routes[VCF_PATH].chunk_size = 0
+            result = await client.call_tool("fetch_data", {"item": "ena-variants:ERZ290008"})
+            return received, result
+
+    received, result = anyio.run(go)
+    assert seen and seen[0][1] == len(vcf) and seen[0][2] == "WA_RM_2_T4.de_novo.vcf.gz"
+    assert 0 < received < len(vcf)
+    assert not result.is_error
+    ranges = [r["headers"].get("Range") for r in server.requests if r["path"] == VCF_PATH]
+    assert ranges[-1] == f"bytes={received}-"
+    vcf_file = tmp_path / "variants" / "ERZ290008" / "WA_RM_2_T4.de_novo.vcf.gz"
+    assert vcf_file.read_bytes() == vcf
+
+
+def test_stdio_session_writes_only_json_rpc_to_stdout(tmp_path):
+    from mcp.types import LATEST_PROTOCOL_VERSION
+
+    messages = [
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "protocolVersion": LATEST_PROTOCOL_VERSION, "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}}},
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "find_data", "arguments": {"accession": "XYZ123"}}},
+    ]
+    env = {**os.environ, "BIODBCORE_DATA_DIR": str(tmp_path)}
+    command = [sys.executable, "-c", "from biodbcore.cli import main; raise SystemExit(main())", "serve"]
+    child = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+    try:
+        for message in messages:
+            child.stdin.write(json.dumps(message) + "\n")
+        child.stdin.flush()
+        parsed = []
+        while not any(m.get("id") == 3 for m in parsed):
+            line = child.stdout.readline()
+            assert line, child.stderr.read()
+            parsed.append(json.loads(line))
+        child.stdin.close()
+        assert child.wait(timeout=30) == 0
+        parsed += [json.loads(line) for line in child.stdout.read().splitlines()]
+    finally:
+        child.kill()
+    assert all(m["jsonrpc"] == "2.0" for m in parsed)
+    answers = {m["id"]: m for m in parsed if "id" in m}
+    assert sorted(t["name"] for t in answers[2]["result"]["tools"]) == ["fetch_data", "find_data", "list_sources"]
+    assert answers[3]["result"]["isError"] is True
+    assert answers[3]["result"]["content"][0]["text"].startswith("Unknown accession: XYZ123")
