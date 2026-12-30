@@ -241,3 +241,18 @@ def test_item_without_files_is_an_error(tmp_path):
 
 def test_parse_size_keeps_decimal_bytes():
     assert core.parse_size("1.001kB") == 1001
+
+
+def test_checked_known_file_gives_its_room_back(server, tmp_path):
+    unknown = server.add("/u.vcf", b"u" * 8)
+    known_body = b"k" * 8
+    known = server.add("/k.vcf.gz", known_body)
+    files = [
+        RemoteFile(known, "k.vcf.gz", 8, hashlib.md5(known_body).hexdigest(), "vcf.gz"),
+        RemoteFile(unknown, "u.vcf", None, None, "vcf"),
+    ]
+    source = Stub("v", Kind.VARIANTS, [item("v", "X1", Kind.VARIANTS, files)])
+    (tmp_path / "variants" / "X1").mkdir(parents=True)
+    (tmp_path / "variants" / "X1" / "k.vcf.gz").write_bytes(known_body)
+    result = core.fetch("v:X1", outdir=tmp_path, max_bytes=10, client=CLIENT, sources=[source])
+    assert [o.status for o in result.files] == ["checked", "downloaded"]

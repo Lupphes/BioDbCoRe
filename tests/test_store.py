@@ -136,3 +136,13 @@ def test_existing_file_is_not_touched_while_another_process_holds_the_lock(serve
         lock.release()
     assert final.read_bytes() == b"stale"
     assert not record_path(final).exists()
+
+
+def test_existing_gzip_is_downloaded_again_when_the_source_gives_no_size_or_md5(server, tmp_path):
+    url = server.add("/v.vcf.gz", gzip.compress(b"new"))
+    remote = RemoteFile(url=url, name="v.vcf.gz", bytes=None, md5=None, format="vcf.gz")
+    item = Item("ena-variants", "ERZ1", Kind.VARIANTS, "t", (remote,))
+    final = tmp_path / "v.vcf.gz"
+    final.write_bytes(gzip.compress(b"old"))
+    assert fetch_file(Client(rates={"127.0.0.1": 1000.0}), item, remote, final).status == "downloaded"
+    assert gzip.decompress(final.read_bytes()) == b"new"

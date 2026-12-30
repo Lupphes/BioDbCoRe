@@ -77,11 +77,11 @@ def _check_existing(remote, final):
     if remote.md5:
         digest = md5_of(final)
         return ("md5", digest) if digest == remote.md5.lower() else (None, None)
+    if remote.bytes is None:
+        return None, None
     if remote.name.endswith(".gz"):
         return ("gzip", md5_of(final)) if gzip_is_valid(final) else (None, None)
-    if remote.bytes is not None:
-        return "size", md5_of(final)
-    return None, None
+    return "size", md5_of(final)
 
 
 def _record(item, remote, size, digest, check, query):
