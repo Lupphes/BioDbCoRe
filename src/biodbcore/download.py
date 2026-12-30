@@ -2,6 +2,7 @@ import gzip
 import hashlib
 import os
 import zlib
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -30,21 +31,31 @@ def lock_for(final):
     return FileLock(str(final.with_name(final.name + ".lock")), timeout=0)
 
 
-def download(client, remote, final, max_bytes=None):
+@contextmanager
+def held(final):
     final.parent.mkdir(parents=True, exist_ok=True)
     lock = lock_for(final)
     try:
         lock.acquire()
     except Timeout:
-        raise FetchError(f"{remote.name} is already downloading in another process.") from None
+        raise FetchError(f"{final.name} is already downloading in another process.") from None
     try:
-        part = part_path(final)
-        digest, size = _transfer_with_resume(client, remote, part, max_bytes)
-        check = verify(remote, part, size, digest)
-        os.replace(part, final)
-        return FileResult(final, size, digest, check)
+        yield
     finally:
         lock.release()
+
+
+def download(client, remote, final, max_bytes=None):
+    with held(final):
+        return download_held(client, remote, final, max_bytes)
+
+
+def download_held(client, remote, final, max_bytes=None):
+    part = part_path(final)
+    digest, size = _transfer_with_resume(client, remote, part, max_bytes)
+    check = verify(remote, part, size, digest)
+    os.replace(part, final)
+    return FileResult(final, size, digest, check)
 
 
 def _transfer_with_resume(client, remote, part, max_bytes):

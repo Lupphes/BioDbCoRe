@@ -1,8 +1,13 @@
+import gzip
 import hashlib
 import json
 import os
 
+import pytest
+
 import biodbcore
+from biodbcore.download import lock_for
+from biodbcore.errors import FetchError
 from biodbcore.http import Client
 from biodbcore.model import Item, Kind, RemoteFile
 from biodbcore.store import fetch_file, read_record, record_path
@@ -75,3 +80,59 @@ def test_record_of_other_size_is_not_trusted(server, tmp_path):
     outcome = fetch_file(client, item, remote, final)
     assert outcome.status == "downloaded"
     assert final.read_bytes() == BODY
+
+
+def test_old_file_stays_when_its_replacement_fails(server, tmp_path):
+    client, item, remote = setup(server)
+    final = tmp_path / "v.vcf.gz"
+    final.write_bytes(b"old version")
+    server.routes["/v.vcf.gz"].status = 404
+    with pytest.raises(FetchError):
+        fetch_file(client, item, remote, final)
+    assert final.read_bytes() == b"old version"
+
+
+def test_record_with_another_md5_is_not_trusted(server, tmp_path):
+    client, item, remote = setup(server)
+    final = tmp_path / "v.vcf.gz"
+    fetch_file(client, item, remote, final)
+    final.write_bytes(os.urandom(len(BODY)))
+    record = read_record(final)
+    record["md5_actual"] = record["md5_expected"] = "0" * 32
+    record_path(final).write_text(json.dumps(record))
+    assert fetch_file(client, item, remote, final).status == "downloaded"
+    assert final.read_bytes() == BODY
+
+
+@pytest.mark.parametrize("text", ["[]", "{url}"])
+def test_record_that_is_not_complete_is_ignored(server, tmp_path, text):
+    client, item, remote = setup(server)
+    final = tmp_path / "v.vcf.gz"
+    final.write_bytes(BODY)
+    incomplete = json.dumps({"url": remote.url, "bytes": len(BODY)})
+    record_path(final).write_text(text.replace("{url}", incomplete))
+    outcome = fetch_file(client, item, remote, final)
+    assert (outcome.status, outcome.record["check"]) == ("checked", "md5")
+
+
+def test_existing_gzip_without_md5_must_be_valid_gzip(server, tmp_path):
+    client, item, remote = setup(server, md5=None)
+    final = tmp_path / "v.vcf.gz"
+    final.write_bytes(os.urandom(len(BODY)))
+    server.routes["/v.vcf.gz"].body = gzip.compress(b"x") + b"\0" * (len(BODY) - len(gzip.compress(b"x")))
+    assert fetch_file(client, item, remote, final).status == "downloaded"
+
+
+def test_existing_file_is_not_touched_while_another_process_holds_the_lock(server, tmp_path):
+    client, item, remote = setup(server)
+    final = tmp_path / "v.vcf.gz"
+    final.write_bytes(b"stale")
+    lock = lock_for(final)
+    lock.acquire()
+    try:
+        with pytest.raises(FetchError, match="already downloading in another process"):
+            fetch_file(client, item, remote, final)
+    finally:
+        lock.release()
+    assert final.read_bytes() == b"stale"
+    assert not record_path(final).exists()
