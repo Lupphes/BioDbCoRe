@@ -155,6 +155,35 @@ Claude Desktop: add this to `claude_desktop_config.json`, with your own folder:
 
 For Docker, use `"command": "docker"` and `"args": ["run", "-i", "--rm", "-v", "/Users/you/biodata:/data", "luppo/biodbcore", "serve"]`.
 
+## Use it from ToolUniverse
+
+BioDbCoRe is also a [ToolUniverse](https://github.com/mims-harvard/ToolUniverse) plugin. Install it with the extra `tooluniverse`, from a clone of this repository:
+
+```sh
+pip install ".[tooluniverse]"
+```
+
+ToolUniverse then loads three tools: `BioDbCoRe_find_data`, `BioDbCoRe_fetch_data` and `BioDbCoRe_list_sources`. They take the same arguments as the MCP tools and give `{"status": "success", "data": ...}`, or `{"error": ...}` with the CLI text. Set the data folder with `BIODBCORE_DATA_DIR`:
+
+```sh
+export BIODBCORE_DATA_DIR="$HOME/biodata"
+tu info BioDbCoRe_find_data
+tu run BioDbCoRe_find_data kind=genome organism="Saccharomyces cerevisiae"
+tu run BioDbCoRe_fetch_data item=ncbi-genomes:GCF_000146045.2
+```
+
+From Python:
+
+```python
+from tooluniverse import ToolUniverse
+
+tu = ToolUniverse()
+tu.load_tools()
+tu.run_one_function({"name": "BioDbCoRe_find_data", "arguments": {"accession": "GCF_000146045.2"}})
+```
+
+Without the extra, BioDbCoRe does not install or import ToolUniverse.
+
 ## Sources
 
 ```console
