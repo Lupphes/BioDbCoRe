@@ -111,12 +111,34 @@ def test_taxon_without_assemblies(server):
     assert answer.items == [] and answer.total == 0
 
 
-def test_missing_fasta_is_a_source_error(server):
+def test_missing_fasta_by_accession_is_a_source_error(server):
     from biodbcore.errors import SourceError
 
     serve_ncbi(server, [573])
     folder = "/ncbi-ftp/genomes/all/GCF/000/240/185/GCF_000240185.1_ASM24018v2/"
     server.add(f"{folder}md5checksums.txt", "")
     del server.routes[f"{folder}GCF_000240185.1_ASM24018v2_genomic.fna.gz"]
+    source = NcbiGenomes(api=f"{server.url}/datasets")
     with pytest.raises(SourceError, match="has no file"):
-        find(server, 573)
+        source.find(Query(accession="GCF_000240185.1"), Client(rates={"127.0.0.1": 1000.0}), 10)
+
+
+def test_broken_assembly_in_a_list_is_left_out_with_a_note(server):
+    serve_ncbi(server, [562])
+    first, second = sorted(r["accession"] for r in json.loads(saved("ncbi/reference-562.json"))["reports"])
+    server.add(f"/datasets/genome/accession/{first}/links", json.dumps({"assembly_links": []}))
+    answer = find(server, 562)
+    assert [i.accession for i in answer.items] == [second]
+    assert answer.notes == [f"{first} is left out: NCBI Datasets gives no FTP folder for {first}."]
+    assert answer.total == 2
+
+
+def test_total_comes_from_ncbi_beyond_the_first_page(server):
+    reports = json.loads(saved("ncbi/assemblies-4931.json"))["reports"]
+    for report in reports:
+        serve_assembly(server, report)
+    page = json.dumps({"reports": reports, "total_count": 2500, "next_page_token": "abc"})
+    server.add("/datasets/genome/taxon/4931/dataset_report", handler=lambda q: "{}" if q.get("filters.reference_only") else page)
+    answer = find(server, 4931, limit=2)
+    assert answer.total == 2500
+    assert answer.notes[-1] == "Ranked the first 8 of 2,500 assemblies."

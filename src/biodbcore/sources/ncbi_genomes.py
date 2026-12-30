@@ -19,26 +19,41 @@ class NcbiGenomes:
 
     def find(self, query, client, limit):
         if query.accession:
-            reports = self._reports(client, f"genome/accession/{query.accession}/dataset_report", {})
+            reports, _ = self._reports(client, f"genome/accession/{query.accession}/dataset_report", {})
             return SourceAnswer([self._item(client, r) for r in reports[:1]], min(len(reports), 1))
         taxon = query.organism.taxonomy_id
         path = f"genome/taxon/{taxon}/dataset_report"
-        references = self._reports(client, path, {"filters.reference_only": "true"})
+        references, total = self._reports(client, path, {"filters.reference_only": "true"})
         if references:
             ranked = sorted(references, key=lambda r: r["accession"])
-            return SourceAnswer([self._item(client, r, True) for r in ranked[:limit]], len(ranked))
-        others = self._reports(client, path, {})
+            return self._answer(client, ranked, total, limit, True, [])
+        others, total = self._reports(client, path, {})
         if not others:
             return SourceAnswer([], 0)
         ranked = sorted(others, key=lambda r: (LEVELS.get(r["assembly_info"].get("assembly_level"), 9), r["accession"]))
-        note = f"No reference genome for {query.organism}. Other assemblies follow."
-        return SourceAnswer([self._item(client, r) for r in ranked[:limit]], len(ranked), [note])
+        notes = [f"No reference genome for {query.organism}. Other assemblies follow."]
+        return self._answer(client, ranked, total, limit, False, notes)
+
+    def _answer(self, client, ranked, total, limit, reference, notes):
+        items = []
+        for report in ranked:
+            if len(items) == limit:
+                break
+            try:
+                items.append(self._item(client, report, reference))
+            except SourceError as error:
+                notes.append(f"{report['accession']} is left out: {error}")
+        if total > len(ranked):
+            notes.append(f"Ranked the first {len(ranked):,} of {total:,} assemblies.")
+        return SourceAnswer(items, total, notes)
 
     def _reports(self, client, path, params):
         response = client.get(f"{self.api}/{path}", params=params | {"page_size": PAGE_SIZE})
         if response.status_code != 200:
             raise SourceError(f"NCBI Datasets answered HTTP {response.status_code} for {path}.")
-        return response.json().get("reports", [])
+        answer = response.json()
+        reports = answer.get("reports", [])
+        return reports, max(answer.get("total_count", 0), len(reports))
 
     def _item(self, client, report, reference=False):
         accession = report["accession"]
