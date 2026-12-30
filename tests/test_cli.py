@@ -244,19 +244,18 @@ def test_notes_are_shown_when_no_item_is_left(run, server):
 
 
 @pytest.mark.parametrize(
-    "argv",
+    "argv,name",
     [
-        ("find", "--kind", "genome", "--organism", "Saccharomyces", "cerevisiae"),
-        ("find", "--organism=Saccharomyces", "cerevisiae", "--kind", "genome"),
+        (("find", "--kind", "genome", "--organism", "Saccharomyces", "cerevisiae"), "Saccharomyces cerevisiae"),
+        (("find", "--organism=Saccharomyces", "cerevisiae", "--kind", "genome"), "Saccharomyces cerevisiae"),
+        (("find", "--kind", "genome", "--organism", "Escherichia", "coli", "K-12"), "Escherichia coli K-12"),
+        (("find", "--kind", "genome", "--org", "Saccharomyces", "cerevisiae"), "Saccharomyces cerevisiae"),
     ],
 )
-def test_unquoted_organism_name_asks_for_quotes(run, server, argv):
+def test_unquoted_organism_name_asks_for_quotes(run, server, argv, name):
     code, out, err = run(*argv)
     assert (code, out) == (2, "")
-    assert err == (
-        "The organism name has a space. Put it in quotes:\n"
-        '  biodbcore find --kind genome --organism "Saccharomyces cerevisiae"\n'
-    )
+    assert err == f'The organism name has a space. Put it in quotes:\n  biodbcore find --kind genome --organism "{name}"\n'
     assert server.requests == []
 
 

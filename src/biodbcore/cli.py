@@ -45,11 +45,16 @@ def build_parser():
 
 def main(argv=None, *, client=None, sources=None, resolver=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["find"]:
+        try:
+            _refuse_unquoted_organism(argv)
+        except UsageError as error:
+            print(error, file=sys.stderr)
+            return error.exit_code
     args = build_parser().parse_args(argv)
     _configure_logging()
     try:
         if args.command == "find":
-            _refuse_unquoted_organism(args, argv)
             return _find(args, client, sources, resolver)
         if args.command == "fetch":
             return _fetch(args, client, sources)
@@ -65,20 +70,24 @@ def main(argv=None, *, client=None, sources=None, resolver=None):
         return 130
 
 
-def _refuse_unquoted_organism(args, argv):
-    stray = args.accession_argument
-    if not args.organism or not stray or any(matches(p, stray) for p in (GENOME, RUN, VARIANTS)):
+def _refuse_unquoted_organism(argv):
+    for index, token in enumerate(argv):
+        option, equals, value = token.partition("=")
+        if len(option) > 2 and "--organism".startswith(option):
+            break
+    else:
         return
-    rest = []
-    skip = False
-    for token in argv:
-        if skip:
-            skip = False
-        elif token == "--organism":
-            skip = True
-        elif not token.startswith("--organism=") and token != stray:
-            rest.append(token)
-    command = " ".join(["biodbcore", *rest, "--organism", f'"{args.organism} {stray}"'])
+    words = [value] if equals else []
+    end = index + 1
+    for token in argv[end:]:
+        if token.startswith("-") or (len(words) > 0 and any(matches(p, token) for p in (GENOME, RUN, VARIANTS))):
+            break
+        words.append(token)
+        end += 1
+    if len(words) < 2:
+        return
+    rest = argv[:index] + argv[end:]
+    command = " ".join(["biodbcore", *rest, "--organism", f'"{" ".join(words)}"'])
     raise UsageError(f"The organism name has a space. Put it in quotes:\n  {command}")
 
 
