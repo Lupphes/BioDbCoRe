@@ -46,23 +46,23 @@ def held(final):
         lock.release()
 
 
-def download(client, remote, final, max_bytes=None):
+def download(client, remote, final, max_bytes=None, progress=None):
     with held(final):
-        return download_held(client, remote, final, max_bytes)
+        return download_held(client, remote, final, max_bytes, progress)
 
 
-def download_held(client, remote, final, max_bytes=None):
+def download_held(client, remote, final, max_bytes=None, progress=None):
     part = part_path(final)
-    digest, size = _transfer_with_resume(client, remote, part, max_bytes)
+    digest, size = _transfer_with_resume(client, remote, part, max_bytes, progress)
     check = verify(remote, part, size, digest)
     os.replace(part, final)
     return FileResult(final, size, digest, check)
 
 
-def _transfer_with_resume(client, remote, part, max_bytes):
+def _transfer_with_resume(client, remote, part, max_bytes, progress):
     for attempt in range(RETRIES + 1):
         try:
-            return _transfer(client, remote, part, max_bytes)
+            return _transfer(client, remote, part, max_bytes, progress)
         except requests.RequestException as error:
             failure = type(error).__name__
             if attempt < RETRIES:
@@ -75,7 +75,7 @@ def _transfer_with_resume(client, remote, part, max_bytes):
     )
 
 
-def _transfer(client, remote, part, max_bytes):
+def _transfer(client, remote, part, max_bytes, progress):
     digest = hashlib.md5()
     offset = part.stat().st_size if part.exists() else 0
     if offset:
@@ -89,10 +89,10 @@ def _transfer(client, remote, part, max_bytes):
         if response.status_code == 416 and offset:
             if remote.bytes == offset:
                 return digest.hexdigest(), offset
-            return _start_again(client, remote, part, max_bytes)
+            return _start_again(client, remote, part, max_bytes, progress)
         if response.status_code == 206 and offset:
             if not response.headers.get("Content-Range", "").startswith(f"bytes {offset}-"):
-                return _start_again(client, remote, part, max_bytes)
+                return _start_again(client, remote, part, max_bytes, progress)
             mode = "ab"
         elif response.status_code == 200:
             mode, offset, digest = "wb", 0, hashlib.md5()
@@ -118,12 +118,14 @@ def _transfer(client, remote, part, max_bytes):
                     )
                 out.write(chunk)
                 digest.update(chunk)
+                if progress:
+                    progress(remote.name, size, remote.bytes)
     return digest.hexdigest(), size
 
 
-def _start_again(client, remote, part, max_bytes):
+def _start_again(client, remote, part, max_bytes, progress):
     part.unlink()
-    return _transfer(client, remote, part, max_bytes)
+    return _transfer(client, remote, part, max_bytes, progress)
 
 
 def verify(remote, path, size, digest):

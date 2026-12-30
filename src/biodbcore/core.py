@@ -121,16 +121,14 @@ def _find_accession(accession, kind, available, client, max_results):
     return result
 
 
-def fetch(item, outdir=None, max_bytes=None, *, client=None, sources=None):
-    folder = outdir or os.environ.get("BIODBCORE_DATA_DIR")
-    if not folder:
-        raise UsageError("No data folder. Add --outdir or set BIODBCORE_DATA_DIR.")
+def fetch(item, outdir=None, max_bytes=None, *, subfolder=None, progress=None, client=None, sources=None):
+    folder = data_folder(outdir, subfolder)
     limit = parse_size(max_bytes if max_bytes is not None else os.environ.get("BIODBCORE_MAX_BYTES", DEFAULT_MAX_BYTES))
     client = client or Client()
     found = resolve_item(item, _sources(sources), client)
     if not found.files:
         raise SourceError(f"{found.source} gives no files for {found.accession}.")
-    target = Path(folder) / str(found.kind) / found.accession
+    target = folder / str(found.kind) / found.accession
     present = {f.name: present_record(f, target / f.name) for f in found.files}
     pending = [f for f in found.files if present[f.name] is None]
     known = sum(f.bytes for f in pending if f.bytes is not None)
@@ -145,13 +143,28 @@ def fetch(item, outdir=None, max_bytes=None, *, client=None, sources=None):
         if present[remote.name] is not None:
             outcomes.append(FileOutcome(target / remote.name, "present", present[remote.name]))
             continue
-        outcome = fetch_file(client, found, remote, target / remote.name, max_bytes=spare, query={"item": found.id})
+        outcome = fetch_file(
+            client, found, remote, target / remote.name, max_bytes=spare, query={"item": found.id}, progress=progress
+        )
         if remote.bytes is None and outcome.status == "downloaded":
             spare -= outcome.record["bytes"]
         elif remote.bytes is not None and outcome.status != "downloaded":
             spare += remote.bytes
         outcomes.append(outcome)
     return FetchResult(found, outcomes)
+
+
+def data_folder(outdir=None, subfolder=None):
+    folder = outdir or os.environ.get("BIODBCORE_DATA_DIR")
+    if not folder:
+        raise UsageError("No data folder. Add --outdir or set BIODBCORE_DATA_DIR.")
+    folder = Path(folder)
+    if not subfolder:
+        return folder
+    target = (folder / subfolder).resolve()
+    if not target.is_relative_to(folder.resolve()):
+        raise UsageError(f"Refused: {subfolder} is a path outside the data folder.")
+    return target
 
 
 def resolve_item(item, available, client):

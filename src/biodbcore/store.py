@@ -42,7 +42,7 @@ def write_record(final, record):
     os.replace(temporary, target)
 
 
-def fetch_file(client, item, remote, final, max_bytes=None, query=None):
+def fetch_file(client, item, remote, final, max_bytes=None, query=None, progress=None):
     with held(final):
         if final.exists():
             record = read_record(final)
@@ -60,7 +60,7 @@ def fetch_file(client, item, remote, final, max_bytes=None, query=None):
                     return FileOutcome(final, "checked", record)
         size = format_bytes(remote.bytes) if remote.bytes is not None else "unknown size"
         log.info("Downloading %s (%s)", remote.name, size)
-        result = download_held(client, remote, final, max_bytes=max_bytes)
+        result = download_held(client, remote, final, max_bytes=max_bytes, progress=progress)
         record = _record(item, remote, result.bytes, result.md5_actual, result.check, query)
         write_record(final, record)
         return FileOutcome(final, "downloaded", record)

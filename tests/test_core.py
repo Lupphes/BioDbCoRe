@@ -153,6 +153,33 @@ def test_fetch_uses_data_dir_setting(server, tmp_path, monkeypatch):
     assert (tmp_path / "genome" / "X1" / "x.fa.gz").exists()
 
 
+
+def test_fetch_reports_progress_per_file(server, tmp_path):
+    url = server.add("/x.fa.gz", BODY)
+    source = Stub("g", Kind.GENOME, [item("g", "X1", files=[RemoteFile(url, "x.fa.gz", len(BODY), MD5, "fa.gz")])])
+    calls = []
+    core.fetch("g:X1", outdir=tmp_path, client=CLIENT, sources=[source], progress=lambda *a: calls.append(a))
+    assert calls[-1] == ("x.fa.gz", len(BODY), len(BODY))
+    assert [done for _, done, _ in calls] == sorted(done for _, done, _ in calls)
+
+
+def test_fetch_into_a_subfolder(server, tmp_path):
+    url = server.add("/x.fa.gz", BODY)
+    source = Stub("g", Kind.GENOME, [item("g", "X1", files=[RemoteFile(url, "x.fa.gz", len(BODY), MD5, "fa.gz")])])
+    core.fetch("g:X1", outdir=tmp_path, subfolder="yeast", client=CLIENT, sources=[source])
+    assert (tmp_path / "yeast" / "genome" / "X1" / "x.fa.gz").read_bytes() == BODY
+
+
+@pytest.mark.parametrize("subfolder", ["../outside", "/etc", "a/../../outside"])
+def test_subfolder_outside_the_data_folder_is_refused(server, tmp_path, subfolder):
+    data = tmp_path / "data"
+    data.mkdir()
+    source = Stub("g", Kind.GENOME, [item("g", "X1")])
+    with pytest.raises(UsageError, match=f"^Refused: {subfolder} is a path outside the data folder.$"):
+        core.fetch("g:X1", outdir=data, subfolder=subfolder, client=CLIENT, sources=[source])
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["data"] and not any(data.iterdir())
+    assert source.queries == [] and server.requests == []
+
 def test_fetch_without_data_folder(monkeypatch):
     monkeypatch.delenv("BIODBCORE_DATA_DIR", raising=False)
     with pytest.raises(UsageError, match="No data folder. Add --outdir or set BIODBCORE_DATA_DIR."):
