@@ -2,7 +2,7 @@ from . import core, registry
 from .errors import FetchError, UsageError, write_failure
 
 FIND_DESCRIPTION = (
-    "Find biological data files (genome, reads, variants) for an organism or an accession. "
+    "Find biological data files (genome, reads, variants, protein, structure) for an organism or an accession. "
     "Returns items with source, size, format and checksum. Downloads nothing."
 )
 FETCH_DESCRIPTION = (
@@ -11,10 +11,10 @@ FETCH_DESCRIPTION = (
 )
 SOURCES_DESCRIPTION = "List the data sources and tools that are installed, with the kinds each one serves."
 ARGUMENTS = {
-    "kind": "genome, reads or variants. Needed with organism or taxonomy_id.",
+    "kind": "genome, reads, variants, protein or structure. Needed with organism or taxonomy_id. Structures are found by accession only.",
     "organism": "Scientific name, for example Saccharomyces cerevisiae",
     "taxonomy_id": "NCBI taxonomy id",
-    "accession": "GCF_, GCA_, SRR, ERR, DRR, ERZ or PRJEB accession",
+    "accession": "GCF_, GCA_, SRR, ERR, DRR, ERZ or PRJEB accession, UniProt accession such as P00330, AlphaFold id such as AF-P00330-F1, or PDB id such as 4W6Z",
     "filters": (
         "Read filters, only for kind reads with organism or taxonomy_id: include_subtaxa (true or false), "
         "instrument_platform (text, for example ILLUMINA), library_strategy (text, for example WGS), "

@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from biodbcore import registry
+
 PLUGINS = Path(__file__).parent / "plugins"
 LIST_SOURCES = "import json; from biodbcore import registry; print(json.dumps(sorted(registry.sources())))"
 
@@ -84,3 +86,7 @@ def test_cli_lists_and_asks_the_test_plugin(install):
     found = subprocess.run(["biodbcore", "find", "TEST_1", "--json"], capture_output=True, text=True)
     assert found.returncode == 0
     assert json.loads(found.stdout)["items"][0]["id"] == "test-genomes:TEST_1"
+
+
+def test_built_in_sources_are_installed():
+    assert sorted(registry.sources()) == ["alphafold", "ena-reads", "ena-variants", "ncbi-genomes", "rcsb", "uniprot"]

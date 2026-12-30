@@ -5,6 +5,7 @@ import pytest
 
 from biodbcore import registry, toolset
 from biodbcore.sources.ena_variants import EnaVariants
+from proteins import protein_sources, serve_proteins
 from test_server import RECORD_KEYS, serve_erz
 
 NAMES = ["BioDbCoRe_fetch_data", "BioDbCoRe_find_data", "BioDbCoRe_list_sources"]
@@ -153,3 +154,33 @@ def test_unwritable_data_folder_gives_the_cli_text(universe, server, tmp_path, m
     serve_erz(server)
     result = run(universe, "BioDbCoRe_fetch_data", item="ena-variants:ERZ290008")
     assert result == {"error": f"Cannot write {blocker / 'sub' / 'variants' / 'ERZ290008'}: Not a directory."}
+
+
+@pytest.fixture
+def protein_universe(server, monkeypatch):
+    pytest.importorskip("tooluniverse")
+    from tooluniverse import ToolUniverse
+
+    monkeypatch.setattr(registry, "sources", lambda: {s.name: s for s in protein_sources(server)})
+    tu = ToolUniverse()
+    tu.load_tools()
+    return tu
+
+
+def test_find_and_fetch_protein_and_structure(protein_universe, server, tmp_path, monkeypatch):
+    monkeypatch.setenv("BIODBCORE_DATA_DIR", str(tmp_path))
+    serve_proteins(server)
+    found = run(protein_universe, "BioDbCoRe_find_data", accession="P00330")
+    assert found["status"] == "success"
+    assert [i["id"] for i in found["data"]["items"]][:3] == ["uniprot:P00330", "alphafold:AF-P00330-F1", "rcsb:7NTM"]
+    for item in ("uniprot:P00330", "alphafold:AF-P00330-F1", "rcsb:4W6Z"):
+        result = run(protein_universe, "BioDbCoRe_fetch_data", item=item)
+        assert result["status"] == "success"
+        (outcome,) = result["data"]["files"]
+        assert (outcome["record"]["check"], outcome["record"]["checksum"]) == ("gzip", "none from source")
+
+
+def test_unknown_protein_accession_is_an_error_result(protein_universe, server):
+    serve_proteins(server)
+    result = run(protein_universe, "BioDbCoRe_find_data", accession="A0A000ZZZ9")
+    assert result == {"error": "Nothing found for A0A000ZZZ9 in uniprot, alphafold, rcsb."}

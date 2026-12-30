@@ -17,7 +17,9 @@ from biodbcore.errors import UsageError
 from biodbcore.http import Client as HttpClient
 from biodbcore.server import build_server
 from biodbcore.sources.ena_variants import EnaVariants
+from biodbcore.organism import Resolver
 from conftest import saved
+from proteins import protein_sources, serve_proteins
 
 VCF_PATH = "/ena-ftp/vol1/analysis/ERZ290/ERZ290008/WA_RM_2_T4.de_novo.vcf.gz"
 VCF_LINE = b"chrI\t100\t.\tA\tG\t50\tPASS\t.\n"
@@ -293,3 +295,57 @@ def test_max_results_may_be_null(server):
     serve_erz(server)
     result = call(local_server(server), "find_data", {"accession": "ERZ290008", "max_results": None})
     assert not result.is_error
+
+
+def protein_server(server):
+    server.add("/datasets/taxonomy/taxon/562", saved("ncbi/taxon-562.json"))
+    server.add("/datasets/taxonomy/taxon/4932", saved("ncbi/taxon-4932.json"))
+    return build_server(
+        client=HttpClient(rates={"127.0.0.1": 1000.0}),
+        sources=protein_sources(server),
+        resolver=Resolver(api=f"{server.url}/datasets"),
+    )
+
+
+def test_find_data_for_protein_and_structure(server):
+    serve_proteins(server)
+    tools = protein_server(server)
+    found = json.loads(text_of(call(tools, "find_data", {"kind": "structure", "accession": "P00330"})))
+    assert [i["id"] for i in found["items"]][:2] == ["alphafold:AF-P00330-F1", "rcsb:7NTM"]
+    assert "rcsb:4W6Z" in [i["id"] for i in found["items"]]
+    found = json.loads(text_of(call(tools, "find_data", {"kind": "protein", "taxonomy_id": 4932})))
+    assert [(i["id"], i["label"]) for i in found["items"]] == [("uniprot:reviewed-4932", "3 proteins")]
+
+
+def test_fetch_data_for_protein_and_structure_names_the_check(server, tmp_path, monkeypatch):
+    monkeypatch.setenv("BIODBCORE_DATA_DIR", str(tmp_path))
+    serve_proteins(server)
+    tools = protein_server(server)
+    for item in ("uniprot:P00330", "alphafold:AF-P00330-F1", "rcsb:4W6Z"):
+        result = call(tools, "fetch_data", {"item": item})
+        assert result.is_error is False
+        (outcome,) = json.loads(text_of(result))["files"]
+        assert (outcome["status"], outcome["record"]["check"], outcome["record"]["checksum"]) == ("downloaded", "gzip", "none from source")
+        assert outcome["record"]["md5_expected"] is None and len(outcome["record"]["md5_actual"]) == 32
+
+
+@pytest.mark.parametrize(
+    "arguments,message",
+    [
+        ({"accession": "A0A000ZZZ9"}, "Nothing found for A0A000ZZZ9 in uniprot, alphafold, rcsb."),
+        ({"accession": "1AAA"}, "Nothing found for 1AAA in rcsb."),
+        (
+            {"kind": "protein", "taxonomy_id": 562},
+            "UniProt lists no reviewed proteins for Escherichia coli (562).\nNo protein found for Escherichia coli (562) in uniprot.",
+        ),
+        (
+            {"kind": "structure", "taxonomy_id": 562},
+            "Structures are found by UniProt accession or PDB id, not by organism. Find the proteins of the organism first.",
+        ),
+    ],
+)
+def test_proteins_and_structures_not_found_are_tool_errors(server, arguments, message):
+    serve_proteins(server)
+    result = call(protein_server(server), "find_data", arguments)
+    assert result.is_error is True
+    assert text_of(result) == message

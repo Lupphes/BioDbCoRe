@@ -11,6 +11,7 @@ from biodbcore.sources.ena_reads import EnaReads
 from biodbcore.sources.ena_variants import EnaVariants
 from biodbcore.sources.ncbi_genomes import NcbiGenomes
 from conftest import saved
+from proteins import MODEL, protein_sources, serve_proteins
 from test_ncbi_genomes import serve_ncbi
 
 YEAST_FASTA = "/ncbi-ftp/genomes/all/GCF/000/146/045/GCF_000146045.2_R64/GCF_000146045.2_R64_genomic.fna.gz"
@@ -25,6 +26,7 @@ def run(server, capsys):
         NcbiGenomes(api=f"{server.url}/datasets"),
         EnaReads(portal=f"{server.url}/ena"),
         EnaVariants(portal=f"{server.url}/ena"),
+        *protein_sources(server),
     ]
 
     def _run(*argv):
@@ -152,7 +154,15 @@ def test_fetch_then_already_present(run, server, tmp_path):
 def test_sources_lists_the_built_in_sources(run):
     code, out, err = run("sources")
     assert code == 0
-    assert out.splitlines() == ["NAME          KIND", "ena-reads     reads", "ena-variants  variants", "ncbi-genomes  genome"]
+    assert out.splitlines() == [
+        "NAME          KIND",
+        "alphafold     structure",
+        "ena-reads     reads",
+        "ena-variants  variants",
+        "ncbi-genomes  genome",
+        "rcsb          structure",
+        "uniprot       protein",
+    ]
 
 
 def test_help_lists_the_commands_and_no_mode():
@@ -277,3 +287,97 @@ def test_serve_without_data_folder_exits_2_and_does_not_start(monkeypatch, capsy
     monkeypatch.setattr(server, "serve", lambda: pytest.fail("the server started"))
     assert cli.main(["serve"]) == 2
     assert capsys.readouterr().err == "No data folder. Add --outdir or set BIODBCORE_DATA_DIR.\n"
+
+
+def test_reviewed_proteins_of_an_organism(run, server):
+    serve_proteins(server)
+    code, out, err = run("find", "--kind", "protein", "--taxonomy_id", "4932")
+    assert (code, err) == (0, "")
+    assert out == (
+        "ITEM                              REFERENCE  FILES  SIZE      CHECKSUM\n"
+        "uniprot:reviewed-4932 3 proteins  no         1      unknown   none\n"
+        "Fetch with: biodbcore fetch uniprot:reviewed-4932 --outdir <folder>\n"
+    )
+
+
+def test_organism_without_reviewed_proteins(run, server):
+    serve_proteins(server)
+    code, out, err = run("find", "--kind", "protein", "--organism", "Escherichia coli")
+    assert (code, err) == (0, "")
+    assert out == (
+        "UniProt lists no reviewed proteins for Escherichia coli (562).\n"
+        "No protein found for Escherichia coli (562) in uniprot.\n"
+    )
+
+
+def test_uniprot_accession_finds_the_protein_and_its_structures(run, server):
+    serve_proteins(server)
+    code, out, err = run("find", "P00330", "--json")
+    data = json.loads(out)
+    assert (code, data["kind"], data["searched"]) == (0, None, ["uniprot", "alphafold", "rcsb"])
+    assert [i["id"] for i in data["items"]] == [
+        "uniprot:P00330",
+        "alphafold:AF-P00330-F1",
+        "rcsb:7NTM",
+        "rcsb:7KCB",
+        "rcsb:5ENV",
+        "rcsb:4W6Z",
+    ]
+    code, out, err = run("find", "P00330", "--kind", "structure", "--json")
+    data = json.loads(out)
+    assert (data["kind"], data["searched"], data["total"]) == ("structure", ["alphafold", "rcsb"], 5)
+
+
+def test_structures_by_organism_are_refused(run, server):
+    serve_proteins(server)
+    code, out, err = run("find", "--kind", "structure", "--taxonomy_id", "4932")
+    assert (code, out) == (2, "")
+    assert err == "Structures are found by UniProt accession or PDB id, not by organism. Find the proteins of the organism first.\n"
+
+
+@pytest.mark.parametrize(
+    "accession,message",
+    [
+        ("A0A000ZZZ9", "Nothing found for A0A000ZZZ9 in uniprot, alphafold, rcsb.\n"),
+        ("1AAA", "Nothing found for 1AAA in rcsb.\n"),
+    ],
+)
+def test_unknown_protein_and_structure_accessions(run, server, accession, message):
+    serve_proteins(server)
+    assert run("find", accession) == (0, message, "")
+
+
+def test_pdb_id_of_another_kind_exits_2(run, server):
+    serve_proteins(server)
+    code, out, err = run("find", "4W6Z", "--kind", "protein")
+    assert (code, err) == (2, "4W6Z is structure data, not protein.\n")
+
+
+def test_fetch_protein_and_structures_names_the_check_that_ran(run, server, tmp_path):
+    import gzip
+
+    serve_proteins(server)
+    lines = []
+    for item in ("uniprot:P00330", "alphafold:AF-P00330-F1", "rcsb:4W6Z"):
+        code, out, err = run("fetch", item, "--outdir", str(tmp_path))
+        assert code == 0
+        lines += out.splitlines()
+    assert lines == [
+        f"downloaded       {tmp_path}/protein/P00330/P00330.fasta.gz  gzip",
+        f"downloaded       {tmp_path}/structure/AF-P00330-F1/AF-P00330-F1-model_v6.cif.gz  gzip",
+        f"downloaded       {tmp_path}/structure/4W6Z/4W6Z.cif.gz  gzip",
+    ]
+    fasta = gzip.decompress((tmp_path / "protein/P00330/P00330.fasta.gz").read_bytes()).decode()
+    assert fasta.count(">") == 1 and len("".join(fasta.splitlines()[1:])) == 348
+    assert gzip.decompress((tmp_path / "structure/AF-P00330-F1/AF-P00330-F1-model_v6.cif.gz").read_bytes()) == MODEL
+    record = json.loads((tmp_path / "structure/AF-P00330-F1/AF-P00330-F1-model_v6.cif.gz.biodbcore.json").read_text())
+    assert (record["check"], record["checksum"], record["md5_expected"]) == ("gzip", "none from source", None)
+    code, out, err = run("fetch", "uniprot:reviewed-4932", "--outdir", str(tmp_path))
+    assert out == f"downloaded       {tmp_path}/protein/reviewed-4932/reviewed-4932.fasta.gz  gzip\n"
+    assert gzip.decompress((tmp_path / "protein/reviewed-4932/reviewed-4932.fasta.gz").read_bytes()).count(b">") == 3
+
+
+def test_organism_words_stop_at_a_protein_accession(run, server):
+    code, out, err = run("find", "--organism", "Saccharomyces", "cerevisiae", "P00330")
+    assert (code, out) == (2, "")
+    assert err.startswith('The organism name has a space. Put it in quotes:\n  biodbcore find P00330 --organism "Saccharomyces cerevisiae"')
