@@ -93,8 +93,8 @@ def test_no_reference_lists_other_assemblies_by_level(server):
 def test_sizes_are_integers_in_json(server):
     serve_ncbi(server, [4932])
     details = json.loads(json.dumps(find(server, 4932).items[0].to_dict()))["details"]
-    assert details["genome_size"] == 12071326
-    assert details["genome_size_ungapped"] == 12071326
+    assert (details["genome_size"], details["genome_size_ungapped"]) == (12071326, 12071326)
+    assert type(details["genome_size"]) is int and type(details["genome_size_ungapped"]) is int
 
 
 def test_find_by_accession(server):

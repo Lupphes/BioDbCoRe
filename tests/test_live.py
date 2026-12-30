@@ -43,6 +43,7 @@ def test_yeast_reference_genome_with_ncbi_md5(client, tmp_path, downloaded):
 
 def test_small_ena_run_with_md5(client, tmp_path, downloaded):
     fetched = core.fetch(f"ena-reads:{SMALL_RUN}", outdir=tmp_path, client=client)
+    assert [outcome.path.name for outcome in fetched.files] == [f"{SMALL_RUN}_1.fastq.gz", f"{SMALL_RUN}_2.fastq.gz"]
     for outcome in fetched.files:
         assert outcome.record["check"] == "md5"
         assert outcome.record["md5_actual"] == outcome.record["md5_expected"]
@@ -59,5 +60,5 @@ def test_erz290008_vcf(client, tmp_path, downloaded):
 
 def test_no_variants_for_e_coli(client):
     result = core.find(kind="variants", taxonomy_id=562, client=client)
-    assert result.items == []
+    assert (result.items, result.warnings) == ([], [])
     assert result.message == "No variants found for Escherichia coli (562) in ena-variants."

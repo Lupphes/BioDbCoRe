@@ -11,7 +11,9 @@ def test_conda_recipe_matches_the_package():
     assert f'version: "{biodbcore.__version__}"' in meta
     assert "python >=3.11" in meta
     setup = (ROOT / "setup.py").read_text()
-    for requirement in re.findall(r'"(\w[\w-]*>=[\d.]+)"', setup):
+    requirements = re.findall(r'"(\w[\w-]*>=[\d.]+)"', setup)
+    assert requirements == ["requests>=2.32", "filelock>=3.13"]
+    for requirement in requirements:
         name, version = requirement.split(">=")
         assert f"{name} >={version}" in meta
 
