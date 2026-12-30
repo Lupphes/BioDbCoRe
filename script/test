@@ -3,7 +3,8 @@ set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 python_version="${PYTHON_VERSION:-3.12}"
-image="biodbcore-test:py${python_version}"
+tooluniverse_version="${TOOLUNIVERSE_VERSION:-}"
+image="biodbcore-test:py${python_version}${tooluniverse_version:+-tu${tooluniverse_version}}"
 network=none
 for arg in "$@"; do
   if [ "$arg" = "--live" ]; then
@@ -13,6 +14,7 @@ done
 
 docker build --quiet --tag "$image" \
   --build-arg "PYTHON_VERSION=${python_version}" \
+  --build-arg "TOOLUNIVERSE_VERSION=${tooluniverse_version}" \
   "$repo/tests/docker" >/dev/null
 
 exec docker run --rm --name "biodbcore-test-$$" \

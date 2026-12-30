@@ -1,0 +1,109 @@
+import json
+from importlib.resources import files
+
+import pytest
+
+from biodbcore import registry, toolset
+from biodbcore.sources.ena_variants import EnaVariants
+from test_server import serve_erz
+
+NAMES = ["BioDbCoRe_fetch_data", "BioDbCoRe_find_data", "BioDbCoRe_list_sources"]
+
+
+def configs():
+    return {c["name"]: c for c in json.loads(files("biodbcore.tooluniverse").joinpath("data/biodbcore_tools.json").read_text())}
+
+
+def test_configs_have_the_mcp_descriptions_and_arguments():
+    pytest.importorskip("mcp")
+    import anyio
+    from mcp import Client
+
+    from biodbcore.server import build_server
+
+    async def go():
+        async with Client(build_server(sources=[])) as client:
+            return (await client.list_tools()).tools
+
+    mcp_tools = {tool.name: tool for tool in anyio.run(go)}
+    found = configs()
+    assert sorted(found) == NAMES
+    for name, config in found.items():
+        tool = mcp_tools[name.removeprefix("BioDbCoRe_")]
+        assert config["description"] == tool.description
+        assert sorted(config["parameter"]["properties"]) == sorted(tool.input_schema["properties"])
+        assert sorted(config["parameter"].get("required", [])) == sorted(tool.input_schema.get("required", []))
+    assert found["BioDbCoRe_find_data"]["description"] == toolset.FIND_DESCRIPTION
+
+
+@pytest.fixture
+def universe(server, monkeypatch):
+    pytest.importorskip("tooluniverse")
+    from tooluniverse import ToolUniverse
+
+    monkeypatch.setattr(registry, "sources", lambda: {"ena-variants": EnaVariants(portal=f"{server.url}/ena")})
+    tu = ToolUniverse()
+    tu.load_tools()
+    return tu
+
+
+def run(tu, name, **arguments):
+    return tu.run_one_function({"name": name, "arguments": arguments})
+
+
+def test_tools_load_from_the_entry_point(universe):
+    loaded = [name for name in universe.all_tool_dict if name.startswith("BioDbCoRe_")]
+    assert sorted(loaded) == NAMES
+
+
+def test_find_data(universe, server):
+    serve_erz(server)
+    result = run(universe, "BioDbCoRe_find_data", accession="ERZ290008")
+    assert result["status"] == "success"
+    assert [item["id"] for item in result["data"]["items"]] == ["ena-variants:ERZ290008"]
+
+
+def test_fetch_data_returns_paths_and_records_not_content(universe, server, tmp_path, monkeypatch):
+    monkeypatch.setenv("BIODBCORE_DATA_DIR", str(tmp_path))
+    serve_erz(server)
+    result = run(universe, "BioDbCoRe_fetch_data", item="ena-variants:ERZ290008")
+    assert result["status"] == "success"
+    vcf = tmp_path / "variants" / "ERZ290008" / "WA_RM_2_T4.de_novo.vcf.gz"
+    assert [f["path"] for f in result["data"]["files"]] == [str(vcf), str(vcf) + ".tbi"]
+    assert vcf.exists()
+    text = json.dumps(result)
+    assert "chrI" not in text and "fileformat" not in text
+
+
+def test_size_limit_is_an_error_result(universe, server, tmp_path, monkeypatch):
+    monkeypatch.setenv("BIODBCORE_DATA_DIR", str(tmp_path))
+    serve_erz(server, vcf=b"v" * 3539)
+    result = run(universe, "BioDbCoRe_fetch_data", item="ena-variants:ERZ290008", max_bytes="1kB")
+    assert result == {"error": "Refused: ERZ290008 has 2 files, 3.6 kB in total. The limit is 1 kB.\nTo fetch it, add --max_bytes 4kB."}
+    assert not any(tmp_path.iterdir())
+
+
+def test_subfolder_outside_the_data_folder_is_an_error_result(universe, server, tmp_path, monkeypatch):
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    monkeypatch.setenv("BIODBCORE_DATA_DIR", str(data_dir))
+    serve_erz(server)
+    result = run(universe, "BioDbCoRe_fetch_data", item="ena-variants:ERZ290008", subfolder="../outside")
+    assert result == {"error": "Refused: ../outside is a path outside the data folder."}
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["data"] and not any(data_dir.iterdir())
+    assert server.requests == []
+
+
+def test_list_sources(universe):
+    result = run(universe, "BioDbCoRe_list_sources")
+    assert result == {"status": "success", "data": {"sources": [{"name": "ena-variants", "kind": "variants"}], "tools": []}}
+
+
+def test_arguments_outside_the_schema_are_not_passed_on(universe, server):
+    pytest.importorskip("tooluniverse")
+    from biodbcore.tooluniverse.tools import BioDbCoReFindData
+
+    tool = BioDbCoReFindData(configs()["BioDbCoRe_find_data"])
+    serve_erz(server)
+    result = tool.run({"accession": "ERZ290008", "sources": "nope", "organism": None})
+    assert result["status"] == "success"

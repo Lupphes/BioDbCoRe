@@ -1,0 +1,39 @@
+[
+  {
+    "name": "BioDbCoRe_find_data",
+    "type": "BioDbCoReFindData",
+    "description": "Find biological data files (genome, reads, variants) for an organism or an accession. Returns items with source, size, format and checksum. Downloads nothing.",
+    "parameter": {
+      "type": "object",
+      "properties": {
+        "kind": {"type": ["string", "null"], "description": "genome, reads or variants. Needed with organism or taxonomy_id."},
+        "organism": {"type": ["string", "null"], "description": "Scientific name, for example Saccharomyces cerevisiae"},
+        "taxonomy_id": {"type": ["integer", "null"], "description": "NCBI taxonomy id"},
+        "accession": {"type": ["string", "null"], "description": "GCF_, GCA_, SRR, ERR, DRR, ERZ or PRJEB accession"},
+        "filters": {"type": ["object", "null"], "description": "Read filters: instrument_platform, library_strategy, minimum_coverage, maximum_coverage, genome_size_ungapped, include_subtaxa"},
+        "max_results": {"type": ["integer", "null"], "description": "Most items to return, default 10"}
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "BioDbCoRe_fetch_data",
+    "type": "BioDbCoReFetchData",
+    "description": "Download the files of one item from find_data into the data folder. Resumes partial files and checks checksums. Refuses files above max_bytes. Returns paths, not file content.",
+    "parameter": {
+      "type": "object",
+      "properties": {
+        "item": {"type": "string", "description": "Item id from find_data, for example ncbi-genomes:GCF_000146045.2"},
+        "subfolder": {"type": ["string", "null"], "description": "Folder below the data folder (BIODBCORE_DATA_DIR)"},
+        "max_bytes": {"type": ["integer", "string", "null"], "description": "Size limit in bytes or with a unit, for example 500MB. Default 2GB"}
+      },
+      "required": ["item"]
+    }
+  },
+  {
+    "name": "BioDbCoRe_list_sources",
+    "type": "BioDbCoReListSources",
+    "description": "List the data sources and tools that are installed, with the kinds each one serves.",
+    "parameter": {"type": "object", "properties": {}, "required": []}
+  }
+]

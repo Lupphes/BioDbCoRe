@@ -12,12 +12,13 @@ setup(
     version=version,
     packages=find_packages(where="src"),
     package_dir={"": "src"},
-    package_data={"biodbcore": ["data/*.json"]},
+    package_data={"biodbcore": ["data/*.json"], "biodbcore.tooluniverse": ["data/*.json"]},
     install_requires=[
         "requests>=2.32",
         "filelock>=3.13",
         "mcp>=2.4.1,<3",
     ],
+    extras_require={"tooluniverse": ["tooluniverse>=1.6.4,<2"]},
     entry_points={
         "console_scripts": ["biodbcore = biodbcore.cli:main"],
         "biodbcore.sources": [
@@ -25,6 +26,7 @@ setup(
             "ena-reads = biodbcore.sources.ena_reads:EnaReads",
             "ena-variants = biodbcore.sources.ena_variants:EnaVariants",
         ],
+        "tooluniverse.plugins": ["biodbcore = biodbcore.tooluniverse"],
     },
     python_requires=">=3.11",
     author="Ondřej Sloup",
