@@ -330,3 +330,9 @@ def test_read_filter_of_the_wrong_type_is_refused(filters, message):
     with pytest.raises(UsageError) as error:
         core.find(kind="reads", taxonomy_id=4932, filters=filters, sources=[])
     assert str(error.value) == message
+
+
+def test_subfolder_with_a_nul_character_is_refused(tmp_path):
+    with pytest.raises(UsageError) as error:
+        core.fetch("g:X1", outdir=tmp_path, subfolder="a\0b", sources=[])
+    assert str(error.value) == "Refused: the subfolder has a NUL character."
