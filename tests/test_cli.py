@@ -267,3 +267,13 @@ def test_long_reads_ranking_prints_a_progress_line_on_stderr(run, server, monkey
     server.add("/ena/search", handler=lambda q: rank if q["fields"].startswith("run_accession,library") else "")
     code, out, err = run("find", "--kind", "reads", "--taxonomy_id", "4932")
     assert (code, out, err) == (0, "SRR1 is left out: ENA gave no details for it.\n", expected)
+
+
+def test_serve_without_data_folder_exits_2_and_does_not_start(monkeypatch, capsys):
+    pytest.importorskip("mcp")
+    from biodbcore import server
+
+    monkeypatch.delenv("BIODBCORE_DATA_DIR", raising=False)
+    monkeypatch.setattr(server, "serve", lambda: pytest.fail("the server started"))
+    assert cli.main(["serve"]) == 2
+    assert capsys.readouterr().err == "No data folder. Add --outdir or set BIODBCORE_DATA_DIR.\n"

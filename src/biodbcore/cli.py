@@ -62,6 +62,7 @@ def main(argv=None, *, client=None, sources=None, resolver=None):
         if args.command == "serve":
             from .server import serve
 
+            core.data_folder()
             serve()
             return 0
         return _sources(args, sources)
