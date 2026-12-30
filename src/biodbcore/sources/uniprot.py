@@ -43,7 +43,7 @@ class Uniprot:
 
     def _item(self, row):
         accession = row["primaryAccession"]
-        description = row.get("proteinDescription", {})
+        description = row.get("proteinDescription") or {}
         name = description.get("recommendedName") or (description.get("submissionNames") or [{}])[0]
         details = {
             "entry_name": row.get("uniProtkbId"),

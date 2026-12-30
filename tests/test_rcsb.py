@@ -122,6 +122,8 @@ def test_rows_stay_within_the_rcsb_maximum(server):
         ("/search", '{"total_count":1}', "RCSB gave an answer without 'result_set' for P00330."),
         ("/graphql", "<html>busy</html>", "RCSB did not answer with JSON for 7NTM, 7KCB, 5ENV, 4W6Z."),
         ("/graphql", '{"data":{"entries":[{"struct":{}}]}}', "RCSB gave an answer without 'rcsb_id' for 7NTM, 7KCB, 5ENV, 4W6Z."),
+        ("/graphql", "[]", "RCSB gave an unexpected answer for 7NTM, 7KCB, 5ENV, 4W6Z."),
+        ("/search", '{"total_count":null,"result_set":[]}', "RCSB gave an unexpected answer for P00330."),
     ],
 )
 def test_unexpected_answer_is_a_source_error(server, path, body, message):
@@ -131,3 +133,11 @@ def test_unexpected_answer_is_a_source_error(server, path, body, message):
     with pytest.raises(SourceError) as error:
         source(server).find(Query(accession="P00330"), CLIENT, 10)
     assert str(error.value) == message
+
+
+def test_entries_without_details_are_named(server):
+    server.add("/search", saved("rcsb/search-P00330.json"))
+    server.add("/graphql", '{"data":{"entries":[]}}')
+    answer = source(server).find(Query(accession="P00330"), CLIENT, 10)
+    assert (answer.items, answer.total) == ([], 4)
+    assert answer.notes == ["RCSB gave no details for 7NTM, 7KCB, 5ENV, 4W6Z."]

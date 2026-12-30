@@ -33,7 +33,10 @@ class Rcsb:
             items = self._entries(client, [query.accession])
             return SourceAnswer(items, len(items))
         ids, total = self._search(client, query.accession, limit)
-        return SourceAnswer(self._entries(client, ids) if ids else [], total)
+        items = self._entries(client, ids) if ids else []
+        missing = sorted(set(ids) - {item.accession for item in items}, key=ids.index)
+        notes = [f"RCSB gave no details for {', '.join(missing)}."] if missing else []
+        return SourceAnswer(items, total, notes)
 
     def _search(self, client, accession, limit):
         body = {
@@ -58,9 +61,12 @@ class Rcsb:
             raise SourceError(f"RCSB search answered HTTP {response.status_code} for {accession}.")
         answer = json_body(response, "RCSB", accession)
         try:
-            return [row["identifier"] for row in answer["result_set"]], answer["total_count"]
+            ids, total = [row["identifier"] for row in answer["result_set"]], answer["total_count"]
         except (KeyError, TypeError) as error:
             raise SourceError(f"RCSB gave an answer without {error} for {accession}.") from None
+        if not isinstance(total, int):
+            raise SourceError(f"RCSB gave an unexpected answer for {accession}.")
+        return ids, total
 
     def _entries(self, client, ids):
         listed = ",".join(f'"{i}"' for i in ids)
@@ -69,6 +75,8 @@ class Rcsb:
             raise SourceError(f"RCSB answered HTTP {response.status_code} for {', '.join(ids)}.")
         names = ", ".join(ids)
         answer = json_body(response, "RCSB", names)
+        if not isinstance(answer, dict):
+            raise SourceError(f"RCSB gave an unexpected answer for {names}.")
         if answer.get("errors"):
             raise SourceError("RCSB refused the query: " + "; ".join(e.get("message", "") for e in answer["errors"]))
         try:

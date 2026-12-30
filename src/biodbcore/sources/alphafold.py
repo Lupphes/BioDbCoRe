@@ -29,7 +29,7 @@ class Alphafold:
             items = [
                 self._item(entry)
                 for entry in json_body(response, "AlphaFold", query.accession)
-                if matches(ALPHAFOLD, entry.get("entryId", "")) and wanted in (None, entry["entryId"])
+                if matches(ALPHAFOLD, entry.get("entryId", "")) and _belongs(entry["entryId"], query.accession, wanted)
             ]
         except (KeyError, TypeError, AttributeError) as error:
             raise SourceError(f"AlphaFold gave an answer without {error} for {query.accession}.") from None
@@ -50,3 +50,9 @@ class Alphafold:
         }
         title = f"AlphaFold model of {entry.get('uniprotDescription') or entry.get('uniprotAccession')}"
         return Item(self.name, entry["entryId"], self.kind, title, (remote,), details=details)
+
+
+def _belongs(entry_id, accession, wanted):
+    if wanted:
+        return entry_id == wanted
+    return entry_id.startswith(f"AF-{accession}-")

@@ -97,3 +97,11 @@ def test_unexpected_answer_is_a_source_error(server, body, message):
     with pytest.raises(SourceError) as error:
         source(server).find(Query(accession="P00330"), CLIENT, 10)
     assert str(error.value) == message
+
+
+def test_model_of_another_protein_is_left_out(server):
+    entry = json.loads(saved("alphafold/prediction-P00330.json"))[0]
+    other = entry | {"entryId": "AF-P04637-F1", "uniprotAccession": "P04637"}
+    server.add("/api/prediction/P00330", json.dumps([entry, other]))
+    answer = source(server).find(Query(accession="P00330"), CLIENT, 10)
+    assert [i.id for i in answer.items] == ["alphafold:AF-P00330-F1"]

@@ -136,3 +136,10 @@ def test_unexpected_answer_is_a_source_error(server, body, message):
     with pytest.raises(SourceError) as error:
         source(server).find(Query(accession="P00330"), CLIENT, 10)
     assert str(error.value) == message
+
+
+def test_entry_without_protein_description_has_an_empty_title(server):
+    row = '{"results":[{"entryType":"UniProtKB unreviewed (TrEMBL)","primaryAccession":"A0A0B1","proteinDescription":null}]}'
+    server.add("/uniprotkb/search", row)
+    (item,) = source(server).find(Query(accession="A0A0B1"), CLIENT, 10).items
+    assert (item.title, item.details["reviewed"]) == ("", False)
