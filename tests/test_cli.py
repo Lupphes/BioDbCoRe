@@ -169,3 +169,23 @@ def test_failed_only_source_exits_1(run, server):
     assert (code, out) == (1, "")
     assert err.startswith("ena-variants failed: ENA answered HTTP 400")
     assert "No variants found" not in err
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ("find", "--kind", "genome", "--organism", "Saccharomyces cerevisiae", "--instrument_platform", "ILLUMINA"),
+        ("find", "ERZ290008", "--minimum_coverage", "10"),
+    ],
+)
+def test_read_filters_outside_a_reads_search_exit_2(run, server, argv):
+    code, out, err = run(*argv)
+    assert (code, out) == (2, "")
+    assert err.startswith("Read filters apply only to reads found by organism or taxonomy id: ")
+    assert server.requests == []
+
+
+def test_two_different_accessions_exit_2(run, server):
+    code, out, err = run("find", "ERZ290008", "--accession", "SRR28829774")
+    assert (code, out, err) == (2, "", "Give the accession once: ERZ290008 or SRR28829774.\n")
+    assert server.requests == []

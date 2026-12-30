@@ -74,6 +74,8 @@ def find(
         raise UsageError("Give one of organism, taxonomy id or accession.")
     if max_results < 1:
         raise UsageError("max_results must be 1 or more.")
+    if filters and (accession is not None or str(kind) != Kind.READS):
+        raise UsageError(f"Read filters apply only to reads found by organism or taxonomy id: {', '.join(sorted(filters))}.")
     if accession is not None:
         return _find_accession(accession.strip(), available, client, max_results)
     if kind is None:

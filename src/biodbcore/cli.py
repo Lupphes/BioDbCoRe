@@ -5,7 +5,7 @@ import sys
 
 from . import __version__, core
 from .download import format_bytes
-from .errors import BioDbCoReError
+from .errors import BioDbCoReError, UsageError
 from .model import Kind
 
 STATUS_TEXT = {"downloaded": "downloaded", "checked": "checked", "present": "already present"}
@@ -60,6 +60,8 @@ def main(argv=None, *, client=None, sources=None, resolver=None):
 
 
 def _find(args, client, sources, resolver):
+    if args.accession and args.accession_argument and args.accession != args.accession_argument:
+        raise UsageError(f"Give the accession once: {args.accession_argument} or {args.accession}.")
     filters = {
         key: getattr(args, key)
         for key in (
