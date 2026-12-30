@@ -1,0 +1,115 @@
+import json
+import math
+from importlib.resources import files
+
+from ..accessions import RUN, matches
+from ..errors import UsageError
+from ..model import Item, Kind, SourceAnswer
+from .ena import PORTAL, count, remote_files, search
+
+MAX_RUNS = 500_000
+RANK_FIELDS = ("run_accession", "library_strategy", "instrument_platform", "base_count")
+FIELDS = (
+    "run_accession",
+    "fastq_ftp",
+    "fastq_bytes",
+    "fastq_md5",
+    "scientific_name",
+    "instrument_platform",
+    "instrument_model",
+    "library_strategy",
+    "library_layout",
+    "base_count",
+    "read_count",
+    "study_accession",
+)
+STRATEGY_RANK = {"WGS": 0, "Synthetic-Long-Read": 1, "Hi-C": 2}
+PLATFORM_RANK = {"PACBIO_SMRT": 0, "ILLUMINA": 1}
+SHORT_PLATFORMS = {
+    "PACBIO": "PACBIO_SMRT",
+    "NANOPORE": "OXFORD_NANOPORE",
+    "IONTORRENT": "ION_TORRENT",
+    "454": "LS454",
+    "SOLID": "ABI_SOLID",
+}
+
+
+def vocabulary():
+    return json.loads(files("biodbcore").joinpath("data/ena_vocab.json").read_text())
+
+
+class EnaReads:
+    name = "ena-reads"
+    kind = Kind.READS
+
+    def __init__(self, portal=PORTAL):
+        self.portal = portal
+
+    def accepts(self, accession):
+        return matches(RUN, accession)
+
+    def find(self, query, client, limit):
+        if query.accession:
+            found = search(client, self.portal, "read_run", f'run_accession="{query.accession}"', FIELDS)
+            return SourceAnswer([self._item(row) for row in found], len(found))
+        text = self.query_text(query.organism.taxonomy_id, query.filters)
+        total = count(client, self.portal, "read_run", text)
+        if total > MAX_RUNS:
+            raise UsageError(
+                f"{total:,} runs match. The limit is {MAX_RUNS:,}. "
+                "Add filters, for example --library_strategy or --instrument_platform."
+            )
+        if total == 0:
+            return SourceAnswer([], 0)
+        ranked = sorted(search(client, self.portal, "read_run", text, RANK_FIELDS), key=rank_key)
+        top = [row["run_accession"] for row in ranked[:limit]]
+        wanted = " OR ".join(f'run_accession="{accession}"' for accession in top)
+        rows = {row["run_accession"]: row for row in search(client, self.portal, "read_run", wanted, FIELDS)}
+        return SourceAnswer([self._item(rows[a]) for a in top if a in rows], len(ranked))
+
+    def query_text(self, taxonomy_id, filters):
+        parts = [f"tax_tree({taxonomy_id})" if filters.get("include_subtaxa") else f"tax_eq({taxonomy_id})"]
+        vocab = vocabulary()
+        platform = filters.get("instrument_platform")
+        if platform:
+            parts.append(f'instrument_platform="{_valid(platform, vocab["instrument_platform"], "instrument platform", SHORT_PLATFORMS)}"')
+        strategy = filters.get("library_strategy")
+        if strategy:
+            parts.append(f'library_strategy="{_valid(strategy, vocab["library_strategy"], "library strategy", {})}"')
+        low, high = filters.get("minimum_coverage"), filters.get("maximum_coverage")
+        if low is not None or high is not None:
+            size = filters.get("genome_size_ungapped")
+            if not size:
+                raise UsageError("A coverage filter needs the genome size. Add --genome_size_ungapped <bases>.")
+            if low is not None:
+                parts.append(f"base_count>={math.ceil(low * size)}")
+            if high is not None:
+                parts.append(f"base_count<={math.floor(high * size)}")
+        return " AND ".join(parts)
+
+    def _item(self, row):
+        details = {key: row.get(key) for key in FIELDS if key not in ("fastq_ftp", "fastq_bytes", "fastq_md5")}
+        for key in ("base_count", "read_count"):
+            details[key] = int(details[key]) if (details.get(key) or "").isdigit() else None
+        title = ", ".join(v for v in (row.get("scientific_name"), row.get("instrument_model"), row.get("library_strategy")) if v)
+        files = tuple(remote_files(row, "fastq_ftp", "fastq_bytes", "fastq_md5"))
+        return Item(self.name, row["run_accession"], self.kind, title, files, label=row.get("instrument_platform", ""), details=details)
+
+
+def rank_key(row):
+    base_count = row.get("base_count") or ""
+    return (
+        STRATEGY_RANK.get(row.get("library_strategy"), len(STRATEGY_RANK)),
+        PLATFORM_RANK.get(row.get("instrument_platform"), len(PLATFORM_RANK)),
+        -int(base_count) if base_count.isdigit() else 0,
+        row["run_accession"],
+    )
+
+
+def _valid(value, allowed, label, short):
+    wanted = value.strip().upper()
+    wanted = short.get(wanted, wanted)
+    by_upper = {name.upper(): name for name in allowed}
+    if wanted in by_upper:
+        return by_upper[wanted]
+    raise UsageError(f"Unknown {label}: {value}. Valid names: {', '.join(sorted(allowed))}.")

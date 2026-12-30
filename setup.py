@@ -20,6 +20,7 @@ setup(
     entry_points={
         "biodbcore.sources": [
             "ncbi-genomes = biodbcore.sources.ncbi_genomes:NcbiGenomes",
+            "ena-reads = biodbcore.sources.ena_reads:EnaReads",
         ],
     },
     python_requires=">=3.11",

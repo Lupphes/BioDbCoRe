@@ -1,0 +1,52 @@
+import csv
+import io
+
+from ..errors import SourceError
+from ..model import RemoteFile
+
+PORTAL = "https://www.ebi.ac.uk/ena/portal/api"
+
+
+def count(client, portal, result, query):
+    response = client.get(f"{portal}/count", params={"result": result, "query": query})
+    _raise_for(response, query)
+    return int(response.text.strip().splitlines()[-1])
+
+
+def search(client, portal, result, query, fields, limit=0):
+    params = {"result": result, "query": query, "fields": ",".join(fields), "limit": limit}
+    response = client.get(f"{portal}/search", params=params)
+    if response.status_code == 204:
+        return []
+    _raise_for(response, query)
+    return list(csv.DictReader(io.StringIO(response.text), delimiter="\t"))
+
+
+def remote_files(row, url_field, bytes_field, md5_field):
+    urls = _split(row.get(url_field))
+    sizes = _split(row.get(bytes_field))
+    digests = _split(row.get(md5_field))
+    files = []
+    for index, path in enumerate(urls):
+        url = path if path.startswith(("http://", "https://")) else f"https://{path}"
+        name = url.rsplit("/", 1)[1]
+        size = sizes[index] if index < len(sizes) else ""
+        md5 = digests[index] if index < len(digests) else ""
+        files.append(RemoteFile(url, name, int(size) if size.isdigit() else None, md5 or None, _format(name)))
+    return files
+
+
+def _format(name):
+    for suffix in (".fastq.gz", ".vcf.gz", ".vcf.bgz", ".vcf", ".bcf", ".tbi", ".csi"):
+        if name.endswith(suffix):
+            return suffix[1:]
+    return name.rsplit(".", 1)[-1]
+
+
+def _split(value):
+    return [part for part in (value or "").split(";")] if value else []
+
+
+def _raise_for(response, query):
+    if response.status_code != 200:
+        raise SourceError(f"ENA answered HTTP {response.status_code} for the query {query}: {response.text[:200]}")
