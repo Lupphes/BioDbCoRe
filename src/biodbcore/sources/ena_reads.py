@@ -84,6 +84,9 @@ class EnaReads:
             size = filters.get("genome_size_ungapped")
             if not size:
                 raise UsageError("A coverage filter needs the genome size. Add --genome_size_ungapped <bases>.")
+            for value in (low, high):
+                if value is not None and not (math.isfinite(value) and value >= 0):
+                    raise UsageError(f"Coverage must be a number of 0 or more: {value}.")
             if low is not None:
                 parts.append(f"base_count>={math.ceil(low * size)}")
             if high is not None:

@@ -189,3 +189,19 @@ def test_two_different_accessions_exit_2(run, server):
     code, out, err = run("find", "ERZ290008", "--accession", "SRR28829774")
     assert (code, out, err) == (2, "", "Give the accession once: ERZ290008 or SRR28829774.\n")
     assert server.requests == []
+
+
+def test_zero_coverage_is_kept(run, server):
+    server.add("/ena/count", handler=lambda q: "count\n0\n")
+    argv = ("--kind", "reads", "--taxonomy_id", "4932", "--maximum_coverage", "0", "--genome_size_ungapped", "100")
+    code, out, err = run("find", *argv)
+    assert code == 0
+    assert [r["query"]["query"] for r in server.requests if r["path"] == "/ena/count"] == ["tax_eq(4932) AND base_count<=0"]
+
+
+@pytest.mark.parametrize("value", ["nan", "inf", "-1"])
+def test_coverage_must_be_a_finite_number_of_0_or_more(run, server, value):
+    argv = ("--kind", "reads", "--taxonomy_id", "4932", "--minimum_coverage", value, "--genome_size_ungapped", "100")
+    code, out, err = run("find", *argv)
+    assert (code, out) == (2, "")
+    assert err == f"Coverage must be a number of 0 or more: {float(value)}.\n"

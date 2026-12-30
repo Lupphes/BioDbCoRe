@@ -72,7 +72,7 @@ def _find(args, client, sources, resolver):
             "maximum_coverage",
             "genome_size_ungapped",
         )
-        if getattr(args, key) not in (None, False)
+        if getattr(args, key) is not None and getattr(args, key) is not False
     }
     result = core.find(
         kind=args.kind,
