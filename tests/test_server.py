@@ -93,6 +93,7 @@ def test_source_text_is_cut_to_200_characters(server):
     serve_erz(server, title="x" * 500)
     data = json.loads(text_of(call(local_server(server), "find_data", {"accession": "ERZ290008"})))
     assert data["items"][0]["title"] == "x" * 200
+    assert data["items"][0]["details"]["analysis_title"] == "x" * 200
 
 
 def test_subfolder_outside_the_data_folder_is_refused(server, tmp_path, monkeypatch):

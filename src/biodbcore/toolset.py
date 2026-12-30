@@ -43,6 +43,7 @@ def list_sources(sources=None):
 
 def _clip_item(item):
     item["title"] = _clip(item["title"])
+    item["label"] = _clip(item["label"])
     item["details"] = {key: _clip(value) for key, value in item["details"].items()}
     return item
 
