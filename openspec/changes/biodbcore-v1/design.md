@@ -121,7 +121,8 @@ The owner confirms this table.
 | Source gives no MD5 (UniProt, AlphaFold, RCSB) | Size checked when known, gzip test for `.gz`. Record says `checksum: none from source`. |
 | Source does not resume (HTTP 200 to a range request) | Download starts again from byte 0. |
 | `.part` file exists | Resume from its size. |
-| Final file exists with a matching record | Skipped, no request. |
+| Final file exists with a matching record and MD5 | Skipped, no request. |
+| Final file exists with a matching record, but its MD5 changed | Downloaded again, and counted against the size limit. |
 | Final file exists without a record (crash between rename and record) | Checked against the source MD5 or size. Match: record written. Mismatch or no way to check: downloaded again. |
 | Total size above the limit (default 2 GB) | `fetch` refuses before the first byte and shows the size and the flag, exit 2. |
 | Size unknown before download | Download stops when it passes the limit, exit 1. |

@@ -204,6 +204,21 @@ def test_present_files_do_not_count_against_the_limit(server, tmp_path):
     assert again.files[0].status == "present"
 
 
+
+@pytest.mark.parametrize("with_source_md5", [True, False])
+def test_damaged_present_file_counts_against_the_limit(server, tmp_path, with_source_md5):
+    url = server.add("/x.fa", BODY)
+    files = [RemoteFile(url, "x.fa", len(BODY), MD5 if with_source_md5 else None, "fa")]
+    source = Stub("g", Kind.GENOME, [item("g", "X1", files=files)])
+    first = core.fetch("g:X1", outdir=tmp_path, client=CLIENT, sources=[source])
+    final = first.files[0].path
+    data = bytearray(final.read_bytes())
+    data[100:104] = bytes(b ^ 0xFF for b in data[100:104])
+    final.write_bytes(bytes(data))
+    with pytest.raises(UsageError, match=r"^Refused: X1 has 1 file"):
+        core.fetch("g:X1", outdir=tmp_path, max_bytes=1, client=CLIENT, sources=[source])
+    assert final.read_bytes() == bytes(data)
+
 def test_fetch_unknown_item(tmp_path):
     with pytest.raises(UsageError, match="Unknown item: g:X9"):
         core.fetch("g:X9", outdir=tmp_path, client=CLIENT, sources=[Stub("g", Kind.GENOME)])

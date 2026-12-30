@@ -12,7 +12,7 @@ from .errors import SourceError, UsageError
 from .http import Client
 from .model import Kind, Query
 from .organism import AmbiguousOrganism, Resolver
-from .store import fetch_file, read_record, record_matches
+from .store import FileOutcome, fetch_file, present_record
 
 DEFAULT_MAX_RESULTS = 10
 DEFAULT_MAX_BYTES = 2 * 10**9
@@ -131,7 +131,8 @@ def fetch(item, outdir=None, max_bytes=None, *, client=None, sources=None):
     if not found.files:
         raise SourceError(f"{found.source} gives no files for {found.accession}.")
     target = Path(folder) / str(found.kind) / found.accession
-    pending = [f for f in found.files if not _is_present(target / f.name, f)]
+    present = {f.name: present_record(f, target / f.name) for f in found.files}
+    pending = [f for f in found.files if present[f.name] is None]
     known = sum(f.bytes for f in pending if f.bytes is not None)
     if known > limit:
         raise UsageError(
@@ -141,6 +142,9 @@ def fetch(item, outdir=None, max_bytes=None, *, client=None, sources=None):
     outcomes = []
     spare = limit - known
     for remote in found.files:
+        if present[remote.name] is not None:
+            outcomes.append(FileOutcome(target / remote.name, "present", present[remote.name]))
+            continue
         outcome = fetch_file(client, found, remote, target / remote.name, max_bytes=spare, query={"item": found.id})
         if remote.bytes is None and outcome.status == "downloaded":
             spare -= outcome.record["bytes"]
@@ -183,10 +187,6 @@ def _suggest(size):
         if size >= factor:
             return f"{math.ceil(size / factor)}{unit}"
     return str(size)
-
-
-def _is_present(final, remote):
-    return final.exists() and record_matches(read_record(final), remote, final)
 
 
 def _kind(value):

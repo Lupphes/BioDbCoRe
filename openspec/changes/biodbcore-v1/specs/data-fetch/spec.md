@@ -64,6 +64,10 @@ Fetch SHALL skip a file whose record and size match and whose MD5 still matches 
 - **WHEN** 4 bytes of a fetched file change and its size stays the same
 - **THEN** the next fetch prints `<file> changed on disk: its MD5 is not <md5>. Downloading it again.` and downloads it again
 
+#### Scenario: Damaged present file above the limit
+- **WHEN** a fetched file changed on disk and its size is above the size limit
+- **THEN** the next fetch refuses it before the first byte, as for a new file
+
 #### Scenario: File without a record
 - **WHEN** a final file exists without a record and its MD5 does not match the source
 - **THEN** fetch downloads it again
