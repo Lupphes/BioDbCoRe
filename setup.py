@@ -29,6 +29,7 @@ setup(
             "ena-variants = biodbcore.sources.ena_variants:EnaVariants",
             "uniprot = biodbcore.sources.uniprot:Uniprot",
             "alphafold = biodbcore.sources.alphafold:Alphafold",
+            "rcsb = biodbcore.sources.rcsb:Rcsb",
         ],
         "tooluniverse.plugins": ["biodbcore = biodbcore.tooluniverse"],
     },

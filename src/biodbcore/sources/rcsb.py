@@ -1,0 +1,89 @@
+import json
+
+from ..accessions import PDB, PROTEIN, STRUCTURE_BY_ORGANISM, matches
+from ..errors import SourceError, UsageError
+from ..model import Item, Kind, RemoteFile, SourceAnswer
+
+SEARCH = "https://search.rcsb.org/rcsbsearch/v2/query"
+DATA = "https://data.rcsb.org/graphql"
+FILES = "https://files.rcsb.org/download"
+IDENTIFIERS = "rcsb_polymer_entity_container_identifiers.reference_sequence_identifiers"
+FIELDS = (
+    "rcsb_id struct{title} exptl{method} "
+    "rcsb_entry_info{resolution_combined deposited_polymer_monomer_count} rcsb_accession_info{initial_release_date}"
+)
+
+
+class Rcsb:
+    name = "rcsb"
+    kind = Kind.STRUCTURE
+
+    def __init__(self, search=SEARCH, data=DATA, files=FILES):
+        self.search, self.data, self.files = search, data, files
+
+    def accepts(self, accession):
+        return matches(PDB, accession) or matches(PROTEIN, accession)
+
+    def find(self, query, client, limit):
+        if not query.accession:
+            raise UsageError(STRUCTURE_BY_ORGANISM)
+        if matches(PDB, query.accession):
+            items = self._entries(client, [query.accession])
+            return SourceAnswer(items, len(items))
+        ids, total = self._search(client, query.accession, limit)
+        return SourceAnswer(self._entries(client, ids) if ids else [], total)
+
+    def _search(self, client, accession, limit):
+        body = {
+            "query": {
+                "type": "group",
+                "logical_operator": "and",
+                "nodes": [
+                    _exact(f"{IDENTIFIERS}.database_accession", accession),
+                    _exact(f"{IDENTIFIERS}.database_name", "UniProt"),
+                ],
+            },
+            "return_type": "entry",
+            "request_options": {
+                "paginate": {"start": 0, "rows": limit},
+                "sort": [{"sort_by": "rcsb_accession_info.initial_release_date", "direction": "desc"}],
+            },
+        }
+        response = client.get(self.search, params={"json": json.dumps(body, separators=(",", ":"))})
+        if response.status_code == 204:
+            return [], 0
+        if response.status_code != 200:
+            raise SourceError(f"RCSB search answered HTTP {response.status_code} for {accession}.")
+        answer = response.json()
+        return [row["identifier"] for row in answer["result_set"]], answer["total_count"]
+
+    def _entries(self, client, ids):
+        listed = ",".join(f'"{i}"' for i in ids)
+        response = client.get(self.data, params={"query": f"{{entries(entry_ids:[{listed}]){{{FIELDS}}}}}"})
+        if response.status_code != 200:
+            raise SourceError(f"RCSB answered HTTP {response.status_code} for {', '.join(ids)}.")
+        answer = response.json()
+        if answer.get("errors"):
+            raise SourceError("RCSB refused the query: " + "; ".join(e.get("message", "") for e in answer["errors"]))
+        found = {entry["rcsb_id"]: entry for entry in answer["data"]["entries"] or []}
+        return [self._item(found[i]) for i in ids if i in found]
+
+    def _item(self, entry):
+        accession = entry["rcsb_id"]
+        info = entry.get("rcsb_entry_info") or {}
+        resolution = (info.get("resolution_combined") or [None])[0]
+        method = ", ".join(e["method"] for e in entry.get("exptl") or [])
+        details = {
+            "method": method,
+            "resolution": resolution,
+            "released": ((entry.get("rcsb_accession_info") or {}).get("initial_release_date") or "")[:10],
+            "residues": info.get("deposited_polymer_monomer_count"),
+        }
+        label = f"{method} {resolution} Å" if resolution is not None else method
+        remote = RemoteFile(f"{self.files}/{accession}.cif.gz", f"{accession}.cif.gz", None, None, "cif.gz")
+        title = (entry.get("struct") or {}).get("title", "")
+        return Item(self.name, accession, self.kind, title, (remote,), label=label, details=details)
+
+
+def _exact(attribute, value):
+    return {"type": "terminal", "service": "text", "parameters": {"attribute": attribute, "operator": "exact_match", "value": value}}
