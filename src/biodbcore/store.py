@@ -41,7 +41,7 @@ def write_record(final, record):
 def fetch_file(client, item, remote, final, max_bytes=None, query=None):
     if final.exists():
         record = read_record(final)
-        if _record_matches(record, remote, final):
+        if record_matches(record, remote, final):
             return FileOutcome(final, "present", record)
         check, digest = _check_existing(remote, final)
         if check:
@@ -55,7 +55,7 @@ def fetch_file(client, item, remote, final, max_bytes=None, query=None):
     return FileOutcome(final, "downloaded", record)
 
 
-def _record_matches(record, remote, final):
+def record_matches(record, remote, final):
     if not record or record.get("url") != remote.url:
         return False
     size = final.stat().st_size

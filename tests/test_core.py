@@ -1,0 +1,204 @@
+import hashlib
+import os
+
+import pytest
+
+from biodbcore import core
+from biodbcore.errors import FetchError, SourceError, UsageError
+from biodbcore.http import Client
+from biodbcore.model import Item, Kind, Organism, RemoteFile, SourceAnswer
+from biodbcore.organism import AmbiguousOrganism
+
+BODY = os.urandom(10_000)
+MD5 = hashlib.md5(BODY).hexdigest()
+CLIENT = Client(rates={"127.0.0.1": 1000.0})
+
+
+class Resolver:
+    names = {"Escherichia coli": Organism(562, "Escherichia coli"), "Saccharomyces cerevisiae": Organism(4932, "Saccharomyces cerevisiae")}
+
+    def resolve(self, client, organism=None, taxonomy_id=None):
+        if organism == "Morus":
+            raise AmbiguousOrganism("Morus", [Organism(3497, "Morus", "GENUS"), Organism(37577, "Morus", "GENUS")])
+        for found in self.names.values():
+            if found.name == organism or found.taxonomy_id == taxonomy_id:
+                return found
+        raise UsageError(f"Unknown organism: {organism or taxonomy_id}.")
+
+
+class Stub:
+    def __init__(self, name, kind, items=(), error=None, prefix="X"):
+        self.name, self.kind, self._items, self.error, self.prefix = name, kind, list(items), error, prefix
+        self.queries = []
+
+    def accepts(self, accession):
+        return accession.startswith(self.prefix)
+
+    def find(self, query, client, limit):
+        self.queries.append(query)
+        if self.error:
+            raise self.error
+        items = [i for i in self._items if not query.accession or i.accession == query.accession]
+        return SourceAnswer(items[:limit], len(items))
+
+
+def item(source, accession, kind=Kind.GENOME, files=None):
+    files = files or (RemoteFile("http://127.0.0.1:9/x", f"{accession}.fa.gz", 10, MD5, "fa.gz"),)
+    return Item(source, accession, kind, "t", tuple(files))
+
+
+def find(*sources, **kwargs):
+    return core.find(client=CLIENT, sources=list(sources), resolver=Resolver(), **kwargs)
+
+
+def test_find_by_name_names_the_taxonomy_id():
+    source = Stub("g", Kind.GENOME, [item("g", "X1")])
+    result = find(source, kind="genome", organism="Saccharomyces cerevisiae")
+    assert result.organism.taxonomy_id == 4932
+    assert source.queries[0].organism.taxonomy_id == 4932
+    assert result.to_dict()["organism"] == {"taxonomy_id": 4932, "name": "Saccharomyces cerevisiae", "rank": None}
+
+
+def test_nothing_found_message():
+    result = find(Stub("ena-variants", Kind.VARIANTS), kind="variants", organism="Escherichia coli")
+    assert result.items == [] and result.total == 0
+    assert result.message == "No variants found for Escherichia coli (562) in ena-variants."
+
+
+def test_several_taxa_give_candidates_and_no_items():
+    result = find(Stub("g", Kind.GENOME, [item("g", "X1")]), kind="genome", organism="Morus")
+    assert result.items == []
+    assert [c.taxonomy_id for c in result.candidates] == [3497, 37577]
+
+
+def test_unknown_organism():
+    with pytest.raises(UsageError, match="Unknown organism"):
+        find(Stub("g", Kind.GENOME), kind="genome", organism="Nothing")
+
+
+def test_failed_source_gives_warning_and_other_items():
+    good = Stub("b-good", Kind.GENOME, [item("b-good", "X1")])
+    bad = Stub("a-bad", Kind.GENOME, error=SourceError("www.example.org did not answer after 4 tries: ReadTimeout."))
+    result = find(bad, good, kind="genome", taxonomy_id=4932)
+    assert [i.id for i in result.items] == ["b-good:X1"]
+    assert result.warnings == ["a-bad failed: www.example.org did not answer after 4 tries: ReadTimeout."]
+
+
+def test_max_results_total_and_stable_order():
+    one = Stub("b", Kind.GENOME, [item("b", f"X{n}") for n in range(5)])
+    two = Stub("a", Kind.GENOME, [item("a", f"X{n}") for n in range(5)])
+    first = find(one, two, kind="genome", taxonomy_id=4932, max_results=3)
+    second = find(two, one, kind="genome", taxonomy_id=4932, max_results=3)
+    assert [i.id for i in first.items] == ["a:X0", "a:X1", "a:X2"]
+    assert [i.id for i in first.items] == [i.id for i in second.items]
+    assert first.total == 10
+
+
+def test_kind_without_source():
+    with pytest.raises(UsageError, match="No installed source serves the kind reads"):
+        find(Stub("g", Kind.GENOME), kind="reads", taxonomy_id=4932)
+
+
+def test_one_of_organism_taxonomy_id_or_accession():
+    with pytest.raises(UsageError, match="one of"):
+        find(Stub("g", Kind.GENOME), kind="genome")
+    with pytest.raises(UsageError, match="one of"):
+        find(Stub("g", Kind.GENOME), kind="genome", organism="x", taxonomy_id=1)
+
+
+def test_accession_routes_to_its_source():
+    genomes = Stub("g", Kind.GENOME, [item("g", "GX1")], prefix="G")
+    runs = Stub("r", Kind.READS, [item("r", "RX1", Kind.READS)], prefix="R")
+    result = find(genomes, runs, accession="RX1")
+    assert [i.id for i in result.items] == ["r:RX1"]
+    assert genomes.queries == []
+
+
+def test_unknown_accession():
+    with pytest.raises(UsageError, match="Unknown accession: Q1"):
+        find(Stub("g", Kind.GENOME), accession="Q1")
+
+
+def test_known_accession_without_item():
+    result = find(Stub("g", Kind.GENOME), accession="X404")
+    assert result.message == "Nothing found for X404 in g."
+
+
+def test_fetch_layout_and_records(server, tmp_path):
+    url = server.add("/x.fa.gz", BODY)
+    source = Stub("g", Kind.GENOME, [item("g", "X1", files=[RemoteFile(url, "x.fa.gz", len(BODY), MD5, "fa.gz")])])
+    result = core.fetch("g:X1", outdir=tmp_path, client=CLIENT, sources=[source])
+    path = tmp_path / "genome" / "X1" / "x.fa.gz"
+    assert result.files[0].path == path and path.read_bytes() == BODY
+    assert result.files[0].record["check"] == "md5"
+    assert result.files[0].record["query"] == {"item": "g:X1"}
+
+
+def test_fetch_uses_data_dir_setting(server, tmp_path, monkeypatch):
+    url = server.add("/x.fa.gz", BODY)
+    source = Stub("g", Kind.GENOME, [item("g", "X1", files=[RemoteFile(url, "x.fa.gz", len(BODY), MD5, "fa.gz")])])
+    monkeypatch.setenv("BIODBCORE_DATA_DIR", str(tmp_path))
+    core.fetch("g:X1", client=CLIENT, sources=[source])
+    assert (tmp_path / "genome" / "X1" / "x.fa.gz").exists()
+
+
+def test_fetch_without_data_folder(monkeypatch):
+    monkeypatch.delenv("BIODBCORE_DATA_DIR", raising=False)
+    with pytest.raises(UsageError, match="No data folder. Add --outdir or set BIODBCORE_DATA_DIR."):
+        core.fetch("g:X1", client=CLIENT, sources=[Stub("g", Kind.GENOME)])
+
+
+def test_size_limit_refuses_before_download(server, tmp_path):
+    url = server.add("/x.fastq.gz", BODY)
+    files = [RemoteFile(url, "r_1.fastq.gz", 20_600_000_000, MD5, "fastq.gz"), RemoteFile(url, "r_2.fastq.gz", 20_600_000_000, MD5, "fastq.gz")]
+    source = Stub("ena-reads", Kind.READS, [item("ena-reads", "XRR1", Kind.READS, files)])
+    with pytest.raises(UsageError) as error:
+        core.fetch("ena-reads:XRR1", outdir=tmp_path, client=CLIENT, sources=[source])
+    assert str(error.value) == (
+        "Refused: XRR1 has 2 files, 41.2 GB in total. The limit is 2 GB.\nTo fetch it, add --max_bytes 42GB."
+    )
+    assert server.requests == []
+    assert not (tmp_path / "reads").exists()
+
+
+def test_size_limit_setting(server, tmp_path, monkeypatch):
+    url = server.add("/x.fa.gz", BODY)
+    source = Stub("g", Kind.GENOME, [item("g", "X1", files=[RemoteFile(url, "x.fa.gz", len(BODY), MD5, "fa.gz")])])
+    monkeypatch.setenv("BIODBCORE_MAX_BYTES", "5kB")
+    with pytest.raises(UsageError, match="The limit is 5 kB"):
+        core.fetch("g:X1", outdir=tmp_path, client=CLIENT, sources=[source])
+    core.fetch("g:X1", outdir=tmp_path, max_bytes="20kB", client=CLIENT, sources=[source])
+
+
+def test_unknown_size_stops_during_download(server, tmp_path):
+    url = server.add("/x.fa.gz", BODY)
+    source = Stub("g", Kind.GENOME, [item("g", "X1", files=[RemoteFile(url, "x.fa.gz", None, None, "fa.gz")])])
+    with pytest.raises(FetchError, match="size limit"):
+        core.fetch("g:X1", outdir=tmp_path, max_bytes=5000, client=CLIENT, sources=[source])
+
+
+def test_present_files_do_not_count_against_the_limit(server, tmp_path):
+    url = server.add("/x.fa.gz", BODY)
+    source = Stub("g", Kind.GENOME, [item("g", "X1", files=[RemoteFile(url, "x.fa.gz", len(BODY), MD5, "fa.gz")])])
+    core.fetch("g:X1", outdir=tmp_path, client=CLIENT, sources=[source])
+    again = core.fetch("g:X1", outdir=tmp_path, max_bytes=1, client=CLIENT, sources=[source])
+    assert again.files[0].status == "present"
+
+
+def test_fetch_unknown_item(tmp_path):
+    with pytest.raises(UsageError, match="Unknown item: g:X9"):
+        core.fetch("g:X9", outdir=tmp_path, client=CLIENT, sources=[Stub("g", Kind.GENOME)])
+    with pytest.raises(UsageError, match="Unknown source: nope"):
+        core.fetch("nope:X9", outdir=tmp_path, client=CLIENT, sources=[Stub("g", Kind.GENOME)])
+    with pytest.raises(UsageError, match="source:accession"):
+        core.fetch("X9", outdir=tmp_path, client=CLIENT, sources=[Stub("g", Kind.GENOME)])
+
+
+@pytest.mark.parametrize("text,value", [("2GB", 2 * 10**9), ("500 MB", 500 * 10**6), ("1234", 1234), ("1.5GB", 1_500_000_000)])
+def test_parse_size(text, value):
+    assert core.parse_size(text) == value
+
+
+def test_parse_size_refuses_nonsense():
+    with pytest.raises(UsageError, match="Invalid size"):
+        core.parse_size("lots")

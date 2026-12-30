@@ -1,0 +1,190 @@
+import math
+import os
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import registry
+from .accessions import route
+from .download import format_bytes
+from .errors import SourceError, UsageError
+from .http import Client
+from .model import Kind, Query
+from .organism import AmbiguousOrganism, Resolver
+from .store import fetch_file, read_record, record_matches
+
+DEFAULT_MAX_RESULTS = 10
+DEFAULT_MAX_BYTES = 2 * 10**9
+UNITS = {"": 1, "B": 1, "KB": 10**3, "MB": 10**6, "GB": 10**9, "TB": 10**12}
+
+
+@dataclass
+class FindResult:
+    kind: str | None
+    organism: object = None
+    accession: str | None = None
+    items: list = field(default_factory=list)
+    total: int = 0
+    searched: list = field(default_factory=list)
+    warnings: list = field(default_factory=list)
+    notes: list = field(default_factory=list)
+    candidates: list = field(default_factory=list)
+    message: str = ""
+
+    def to_dict(self):
+        organism = self.organism
+        return {
+            "kind": self.kind,
+            "organism": vars(organism) if organism else None,
+            "accession": self.accession,
+            "total": self.total,
+            "items": [item.to_dict() for item in self.items],
+            "searched": self.searched,
+            "warnings": self.warnings,
+            "notes": self.notes,
+            "candidates": [vars(c) for c in self.candidates],
+            "message": self.message,
+        }
+
+
+@dataclass
+class FetchResult:
+    item: object
+    files: list
+
+    def to_dict(self):
+        return {"item": self.item.to_dict(), "files": [outcome.to_dict() for outcome in self.files]}
+
+
+def find(
+    kind=None,
+    organism=None,
+    taxonomy_id=None,
+    accession=None,
+    filters=None,
+    max_results=DEFAULT_MAX_RESULTS,
+    *,
+    client=None,
+    sources=None,
+    resolver=None,
+):
+    client = client or Client()
+    available = _sources(sources)
+    if sum(value is not None for value in (organism, taxonomy_id, accession)) != 1:
+        raise UsageError("Give one of organism, taxonomy id or accession.")
+    if max_results < 1:
+        raise UsageError("max_results must be 1 or more.")
+    if accession is not None:
+        return _find_accession(accession.strip(), available, client, max_results)
+    if kind is None:
+        raise UsageError("Give the kind of data: " + ", ".join(k.value for k in Kind) + ".")
+    kind = _kind(kind)
+    serving = sorted((s for s in available if s.kind == kind), key=lambda s: s.name)
+    if not serving:
+        raise UsageError(f"No installed source serves the kind {kind}.")
+    try:
+        found = (resolver or Resolver()).resolve(client, organism=organism, taxonomy_id=taxonomy_id)
+    except AmbiguousOrganism as error:
+        return FindResult(str(kind), candidates=error.candidates, message=str(error))
+    result = FindResult(str(kind), organism=found, searched=[s.name for s in serving])
+    query = Query(kind=kind, organism=found, filters=dict(filters or {}))
+    for source in serving:
+        try:
+            answer = source.find(query, client, max_results)
+        except SourceError as error:
+            result.warnings.append(f"{source.name} failed: {error}")
+            continue
+        result.items.extend(answer.items)
+        result.total += answer.total
+        result.notes.extend(answer.notes)
+    result.items = result.items[:max_results]
+    if result.total == 0:
+        names = ", ".join(result.searched)
+        result.message = f"No {kind} found for {found} in {names}."
+    return result
+
+
+def _find_accession(accession, available, client, max_results):
+    source = route(accession, sorted(available, key=lambda s: s.name))
+    answer = source.find(Query(kind=source.kind, accession=accession), client, max_results)
+    result = FindResult(str(source.kind), accession=accession, items=answer.items, total=answer.total)
+    result.searched, result.notes = [source.name], answer.notes
+    if not answer.items:
+        result.message = f"Nothing found for {accession} in {source.name}."
+    return result
+
+
+def fetch(item, outdir=None, max_bytes=None, *, client=None, sources=None):
+    folder = outdir or os.environ.get("BIODBCORE_DATA_DIR")
+    if not folder:
+        raise UsageError("No data folder. Add --outdir or set BIODBCORE_DATA_DIR.")
+    limit = parse_size(max_bytes if max_bytes is not None else os.environ.get("BIODBCORE_MAX_BYTES", DEFAULT_MAX_BYTES))
+    client = client or Client()
+    found = resolve_item(item, _sources(sources), client)
+    target = Path(folder) / str(found.kind) / found.accession
+    pending = [f for f in found.files if not _is_present(target / f.name, f)]
+    known = sum(f.bytes for f in pending if f.bytes is not None)
+    if known > limit:
+        raise UsageError(
+            f"Refused: {found.accession} has {len(pending)} files, {format_bytes(known)} in total. "
+            f"The limit is {format_bytes(limit)}.\nTo fetch it, add --max_bytes {_suggest(known)}."
+        )
+    outcomes = []
+    budget = limit
+    for remote in found.files:
+        outcome = fetch_file(client, found, remote, target / remote.name, max_bytes=budget, query={"item": found.id})
+        budget -= outcome.record["bytes"] if outcome.status == "downloaded" else 0
+        outcomes.append(outcome)
+    return FetchResult(found, outcomes)
+
+
+def resolve_item(item, available, client):
+    source_name, separator, accession = item.partition(":")
+    if not separator or not accession:
+        raise UsageError(f"Invalid item: {item}. Use the form source:accession, as find shows it.")
+    by_name = {s.name: s for s in available}
+    if source_name not in by_name:
+        raise UsageError(f"Unknown source: {source_name}. Installed: {', '.join(sorted(by_name))}.")
+    source = by_name[source_name]
+    answer = source.find(Query(kind=source.kind, accession=accession), client, 1)
+    for candidate in answer.items:
+        if candidate.accession == accession:
+            return candidate
+    raise UsageError(f"Unknown item: {item}.")
+
+
+def list_sources(sources=None):
+    return [{"name": s.name, "kind": str(s.kind)} for s in sorted(_sources(sources), key=lambda s: s.name)]
+
+
+def parse_size(value):
+    if isinstance(value, int):
+        return value
+    match = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*([kKmMgGtT]?[bB]?)\s*", str(value))
+    if not match or match.group(2).upper() not in UNITS:
+        raise UsageError(f"Invalid size: {value}. Use bytes or a unit, for example 500MB or 2GB.")
+    return int(float(match.group(1)) * UNITS[match.group(2).upper()])
+
+
+def _suggest(size):
+    for unit, factor in (("GB", 10**9), ("MB", 10**6), ("kB", 10**3)):
+        if size >= factor:
+            return f"{math.ceil(size / factor)}{unit}"
+    return str(size)
+
+
+def _is_present(final, remote):
+    return final.exists() and record_matches(read_record(final), remote, final)
+
+
+def _kind(value):
+    try:
+        return Kind(value)
+    except ValueError:
+        raise UsageError(f"Unknown kind: {value}. Valid kinds: {', '.join(k.value for k in Kind)}.") from None
+
+
+def _sources(sources):
+    if sources is None:
+        return list(registry.sources().values())
+    return list(sources.values()) if isinstance(sources, dict) else list(sources)
