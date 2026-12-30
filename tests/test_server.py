@@ -260,3 +260,9 @@ def test_nothing_found_keeps_the_warnings_of_failed_sources(monkeypatch):
     with pytest.raises(UsageError) as error:
         toolset.find_data(kind="genome", organism="X")
     assert str(error.value) == "Warning: h failed: h is down\nNo genome found for X in g, h."
+
+
+def test_max_results_may_be_null(server):
+    serve_erz(server)
+    result = call(local_server(server), "find_data", {"accession": "ERZ290008", "max_results": None})
+    assert not result.is_error

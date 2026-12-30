@@ -28,7 +28,7 @@ def build_server(*, client=None, sources=None, resolver=None):
         taxonomy_id: Annotated[int | None, Field(description=toolset.ARGUMENTS["taxonomy_id"])] = None,
         accession: Annotated[str | None, Field(description=toolset.ARGUMENTS["accession"])] = None,
         filters: Annotated[dict[str, str | int | float | bool] | None, Field(description=toolset.ARGUMENTS["filters"])] = None,
-        max_results: Annotated[int, Field(description=toolset.ARGUMENTS["max_results"])] = 10,
+        max_results: Annotated[int | None, Field(description=toolset.ARGUMENTS["max_results"])] = None,
     ) -> dict | CallToolResult:
         return await _in_thread(
             toolset.find_data,
