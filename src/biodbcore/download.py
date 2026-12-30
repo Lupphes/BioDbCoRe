@@ -1,0 +1,133 @@
+import gzip
+import hashlib
+import os
+import zlib
+from dataclasses import dataclass
+from pathlib import Path
+
+from filelock import FileLock, Timeout
+
+from .errors import FetchError, SourceError
+
+CHUNK_SIZE = 1 << 16
+
+
+@dataclass(frozen=True)
+class FileResult:
+    path: Path
+    bytes: int
+    md5_actual: str
+    check: str
+
+
+def part_path(final):
+    return final.with_name(final.name + ".part")
+
+
+def lock_for(final):
+    return FileLock(str(final.with_name(final.name + ".lock")), timeout=0)
+
+
+def download(client, remote, final, max_bytes=None):
+    final.parent.mkdir(parents=True, exist_ok=True)
+    lock = lock_for(final)
+    try:
+        lock.acquire()
+    except Timeout:
+        raise FetchError(f"{remote.name} is already downloading in another process.") from None
+    try:
+        part = part_path(final)
+        digest, size = _transfer(client, remote, part, max_bytes)
+        check = verify(remote, part, size, digest)
+        os.replace(part, final)
+        return FileResult(final, size, digest, check)
+    finally:
+        lock.release()
+
+
+def _transfer(client, remote, part, max_bytes):
+    digest = hashlib.md5()
+    offset = part.stat().st_size if part.exists() else 0
+    if offset:
+        _hash_file(part, digest)
+    headers = {"Range": f"bytes={offset}-"} if offset else {}
+    try:
+        response = client.get(remote.url, headers=headers, stream=True)
+    except SourceError as error:
+        raise FetchError(str(error)) from None
+    with response:
+        if response.status_code == 416 and offset:
+            return digest.hexdigest(), offset
+        if response.status_code == 206 and offset:
+            mode = "ab"
+        elif response.status_code == 200:
+            mode, offset, digest = "wb", 0, hashlib.md5()
+        else:
+            raise FetchError(f"{remote.url} answered HTTP {response.status_code}.")
+        size = offset
+        with open(part, mode) as out:
+            for chunk in response.iter_content(CHUNK_SIZE):
+                size += len(chunk)
+                if remote.bytes is None and max_bytes is not None and size > max_bytes:
+                    out.close()
+                    part.unlink()
+                    raise FetchError(
+                        f"{remote.name} passed the size limit of {format_bytes(max_bytes)} during download. "
+                        "The partial file is deleted."
+                    )
+                out.write(chunk)
+                digest.update(chunk)
+    return digest.hexdigest(), size
+
+
+def verify(remote, path, size, digest):
+    if remote.bytes is not None and size != remote.bytes:
+        _discard(path)
+        raise FetchError(
+            f"Size mismatch for {remote.name}: expected {remote.bytes} bytes, got {size}. The partial file is deleted."
+        )
+    if remote.md5:
+        if digest != remote.md5.lower():
+            _discard(path)
+            raise FetchError(
+                f"Checksum mismatch for {remote.name}: expected {remote.md5}, got {digest}. The partial file is deleted."
+            )
+        return "md5"
+    if remote.name.endswith(".gz"):
+        if not gzip_is_valid(path):
+            _discard(path)
+            raise FetchError(f"{remote.name} is not a valid gzip file. The partial file is deleted.")
+        return "gzip"
+    return "size" if remote.bytes is not None else "none"
+
+
+def gzip_is_valid(path):
+    try:
+        with gzip.open(path, "rb") as stream:
+            while stream.read(CHUNK_SIZE):
+                pass
+    except (OSError, EOFError, zlib.error):
+        return False
+    return True
+
+
+def md5_of(path):
+    return _hash_file(path, hashlib.md5()).hexdigest()
+
+
+def _hash_file(path, digest):
+    with open(path, "rb") as stream:
+        for chunk in iter(lambda: stream.read(CHUNK_SIZE), b""):
+            digest.update(chunk)
+    return digest
+
+
+def _discard(path):
+    Path(path).unlink(missing_ok=True)
+
+
+def format_bytes(value):
+    for unit, size in (("TB", 10**12), ("GB", 10**9), ("MB", 10**6), ("kB", 10**3)):
+        if value >= size:
+            return f"{value / size:.1f} {unit}".replace(".0 ", " ")
+    return f"{value} bytes"

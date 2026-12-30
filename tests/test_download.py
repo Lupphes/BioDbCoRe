@@ -1,0 +1,166 @@
+import gzip
+import hashlib
+import os
+import signal
+import subprocess
+import sys
+import textwrap
+import time
+
+import pytest
+
+from biodbcore.download import download
+from biodbcore.errors import FetchError
+from biodbcore.http import Client
+from biodbcore.model import RemoteFile
+
+BODY = os.urandom(200_000)
+MD5 = hashlib.md5(BODY).hexdigest()
+
+
+def client():
+    return Client(rates={"127.0.0.1": 1000.0})
+
+
+def remote(url, name="data.bin", size=len(BODY), md5=MD5, fmt="bin"):
+    return RemoteFile(url=url, name=name, bytes=size, md5=md5, format=fmt)
+
+
+def test_download_checks_md5_and_renames(server, tmp_path):
+    url = server.add("/f", BODY)
+    final = tmp_path / "data.bin"
+    result = download(client(), remote(url), final)
+    assert final.read_bytes() == BODY
+    assert not (tmp_path / "data.bin.part").exists()
+    assert result.md5_actual == MD5
+    assert result.check == "md5"
+    assert result.bytes == len(BODY)
+
+
+def test_wrong_md5_deletes_part_and_fails(server, tmp_path):
+    url = server.add("/f", BODY)
+    final = tmp_path / "data.bin"
+    wrong = "0" * 32
+    with pytest.raises(FetchError) as error:
+        download(client(), remote(url, md5=wrong), final)
+    assert str(error.value) == (
+        f"Checksum mismatch for data.bin: expected {wrong}, got {MD5}. The partial file is deleted."
+    )
+    assert not final.exists()
+    assert not (tmp_path / "data.bin.part").exists()
+
+
+def test_wrong_size_deletes_part_and_fails(server, tmp_path):
+    url = server.add("/f", BODY)
+    with pytest.raises(FetchError, match="Size mismatch"):
+        download(client(), remote(url, md5=None, size=len(BODY) + 1), tmp_path / "data.bin")
+    assert not (tmp_path / "data.bin.part").exists()
+    assert not (tmp_path / "data.bin").exists()
+
+
+def test_resume_from_part_file(server, tmp_path):
+    url = server.add("/f", BODY)
+    part = tmp_path / "data.bin.part"
+    part.write_bytes(BODY[:50_000])
+    download(client(), remote(url), tmp_path / "data.bin")
+    assert server.requests[-1]["headers"]["Range"] == "bytes=50000-"
+    assert (tmp_path / "data.bin").read_bytes() == BODY
+
+
+def test_restart_when_source_ignores_range(server, tmp_path):
+    url = server.add("/f", BODY, ranges=False)
+    part = tmp_path / "data.bin.part"
+    part.write_bytes(b"x" * 50_000)
+    result = download(client(), remote(url), tmp_path / "data.bin")
+    assert server.requests[-1]["headers"]["Range"] == "bytes=50000-"
+    assert result.md5_actual == MD5
+
+
+def test_resume_after_sigkill(server, tmp_path):
+    url = server.add("/f", BODY, chunk_size=4096, chunk_delay=0.01)
+    final = tmp_path / "data.bin"
+    part = tmp_path / "data.bin.part"
+    child = subprocess.Popen([sys.executable, "-c", _fetch_script(url, final)])
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline and (not part.exists() or part.stat().st_size < 40_000):
+        time.sleep(0.02)
+    os.kill(child.pid, signal.SIGKILL)
+    child.wait()
+    received = part.stat().st_size
+    assert 0 < received < len(BODY)
+    assert not final.exists()
+
+    server.routes["/f"].chunk_size = 0
+    result = download(client(), remote(url), final)
+    assert server.requests[-1]["headers"]["Range"] == f"bytes={received}-"
+    assert result.md5_actual == MD5
+    assert final.read_bytes() == BODY
+
+
+def test_second_parallel_download_fails_at_once(server, tmp_path):
+    url = server.add("/f", BODY, chunk_size=4096, chunk_delay=0.02)
+    final = tmp_path / "data.bin"
+    part = tmp_path / "data.bin.part"
+    child = subprocess.Popen([sys.executable, "-c", _fetch_script(url, final)])
+    try:
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline and not part.exists():
+            time.sleep(0.02)
+        started = time.monotonic()
+        with pytest.raises(FetchError, match="already downloading"):
+            download(client(), remote(url), final)
+        assert time.monotonic() - started < 2
+    finally:
+        child.kill()
+        child.wait()
+
+
+def test_unknown_size_stops_at_limit(server, tmp_path):
+    url = server.add("/f", BODY)
+    with pytest.raises(FetchError, match="size limit"):
+        download(client(), remote(url, size=None, md5=None), tmp_path / "data.bin", max_bytes=100_000)
+    assert not (tmp_path / "data.bin.part").exists()
+    assert not (tmp_path / "data.bin").exists()
+
+
+def test_gzip_test_without_md5(server, tmp_path):
+    good = gzip.compress(b"ACGT\n" * 1000)
+    url = server.add("/g.gz", good)
+    result = download(client(), remote(url, name="g.gz", size=None, md5=None, fmt="gz"), tmp_path / "g.gz")
+    assert result.check == "gzip"
+
+
+def test_broken_gzip_without_md5_fails(server, tmp_path):
+    bad = gzip.compress(b"ACGT\n" * 1000)[:-20]
+    url = server.add("/g.gz", bad)
+    with pytest.raises(FetchError, match="gzip"):
+        download(client(), remote(url, name="g.gz", size=None, md5=None, fmt="gz"), tmp_path / "g.gz")
+    assert not (tmp_path / "g.gz").exists()
+    assert not (tmp_path / "g.gz.part").exists()
+
+
+def test_size_only_check(server, tmp_path):
+    url = server.add("/f", BODY)
+    assert download(client(), remote(url, md5=None), tmp_path / "data.bin").check == "size"
+
+
+def test_http_error_fails_with_status(server, tmp_path):
+    url = server.add("/f", BODY, status=404)
+    with pytest.raises(FetchError, match="404"):
+        download(client(), remote(url), tmp_path / "data.bin")
+
+
+def _fetch_script(url, final):
+    return textwrap.dedent(
+        f"""
+        from pathlib import Path
+        from biodbcore.download import download
+        from biodbcore.http import Client
+        from biodbcore.model import RemoteFile
+        download(
+            Client(rates={{"127.0.0.1": 1000.0}}),
+            RemoteFile(url={url!r}, name="data.bin", bytes={len(BODY)}, md5={MD5!r}, format="bin"),
+            Path({str(final)!r}),
+        )
+        """
+    )
