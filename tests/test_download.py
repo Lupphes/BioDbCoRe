@@ -171,7 +171,7 @@ def test_dropped_connection_resumes_from_the_part_file(server, tmp_path):
     result = download(client(), remote(url), tmp_path / "data.bin")
     assert (result.check, result.path.read_bytes()) == ("md5", BODY)
     gets = server.data_requests("/f")
-    assert [r["headers"].get("Range") for r in gets] == [None, "bytes=65536-", "bytes=131072-"]
+    assert [r["headers"].get("Range") for r in gets] == [None, "bytes=70000-", "bytes=140000-"]
 
 
 def test_connection_that_keeps_dropping_fails_and_keeps_the_part_file(server, tmp_path):
@@ -182,10 +182,10 @@ def test_connection_that_keeps_dropping_fails_and_keeps_the_part_file(server, tm
     with pytest.raises(FetchError) as error:
         download(client(), file, final)
     assert str(error.value) == (
-        "The download of data.bin stopped at 262.1 kB of 600 kB after 4 tries (ChunkedEncodingError). "
+        "The download of data.bin stopped at 280 kB of 600 kB after 4 tries (ChunkedEncodingError). "
         "Run fetch again to continue."
     )
-    assert (final.with_name("data.bin.part").stat().st_size, final.exists()) == (4 * 65_536, False)
+    assert (final.with_name("data.bin.part").stat().st_size, final.exists()) == (4 * 70_000, False)
     assert download(client(), file, final).path.read_bytes() == body
 
 
@@ -222,3 +222,21 @@ def test_empty_gzip_file_fails_the_check(server, tmp_path):
     url = server.add("/x.gz", b"")
     with pytest.raises(FetchError, match="is not a valid gzip file"):
         download(client(), remote(url, name="x.gz", size=None, md5=None, fmt="gz"), tmp_path / "x.gz")
+
+
+def test_gzip_encoded_file_is_kept_as_sent_and_resumes(server, tmp_path):
+    body = gzip.compress(os.urandom(150_000), compresslevel=0)
+    url = server.add("/model.cif", body, headers={"Content-Encoding": "gzip"}, drops=1, drop_after=70_000)
+    file = RemoteFile(url=url, name="model.cif.gz", bytes=None, md5=None, format="cif.gz", encoding="gzip")
+    result = download(client(), file, tmp_path / "model.cif.gz")
+    assert (tmp_path / "model.cif.gz").read_bytes() == body
+    assert result.check == "gzip"
+    requests = server.data_requests("/model.cif")
+    assert [r["headers"].get("Accept-Encoding") for r in requests] == ["gzip", "gzip"]
+    assert requests[1]["headers"]["Range"] == "bytes=70000-"
+
+
+def test_other_files_ask_for_identity_encoding(server, tmp_path):
+    url = server.add("/f", BODY)
+    download(client(), remote(url), tmp_path / "data.bin")
+    assert server.data_requests("/f")[0]["headers"].get("Accept-Encoding") == "identity"

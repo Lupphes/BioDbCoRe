@@ -16,6 +16,7 @@ class RemoteFile:
     bytes: int | None
     md5: str | None
     format: str
+    encoding: str = "identity"
 
 
 @dataclass(frozen=True)

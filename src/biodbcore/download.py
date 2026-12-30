@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import requests
+import urllib3
 from filelock import FileLock, Timeout
 
 from .errors import FetchError, SizeLimitError, SourceError
@@ -80,7 +81,7 @@ def _transfer(client, remote, part, max_bytes, progress):
     offset = part.stat().st_size if part.exists() else 0
     if offset:
         _hash_file(part, digest)
-    headers = {"Range": f"bytes={offset}-"} if offset else {}
+    headers = {"Accept-Encoding": remote.encoding} | ({"Range": f"bytes={offset}-"} if offset else {})
     try:
         response = client.get(remote.url, headers=headers, stream=True)
     except SourceError as error:
@@ -100,7 +101,7 @@ def _transfer(client, remote, part, max_bytes, progress):
             raise FetchError(f"{remote.url} answered HTTP {response.status_code}.")
         size = offset
         with open(part, mode) as out:
-            for chunk in response.iter_content(CHUNK_SIZE):
+            for chunk in _chunks_as_sent(response):
                 size += len(chunk)
                 if remote.bytes is not None and size > remote.bytes:
                     out.close()
@@ -121,6 +122,17 @@ def _transfer(client, remote, part, max_bytes, progress):
                 if progress:
                     progress(remote.name, size, remote.bytes)
     return digest.hexdigest(), size
+
+
+def _chunks_as_sent(response):
+    try:
+        yield from response.raw.stream(CHUNK_SIZE, decode_content=False)
+    except urllib3.exceptions.ProtocolError as error:
+        raise requests.exceptions.ChunkedEncodingError(error) from error
+    except urllib3.exceptions.ReadTimeoutError as error:
+        raise requests.exceptions.ConnectionError(error) from error
+    except urllib3.exceptions.SSLError as error:
+        raise requests.exceptions.SSLError(error) from error
 
 
 def _start_again(client, remote, part, max_bytes, progress):
