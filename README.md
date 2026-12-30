@@ -1,2 +1,140 @@
 # BioDbCoRe
-Biological database Connector &amp; Retriever
+
+Biological database Connector & Retriever. BioDbCoRe finds and downloads public data for an organism or an accession:
+
+| Kind | Source | What it gives |
+|---|---|---|
+| `genome` | `ncbi-genomes` (NCBI Datasets) | Assemblies, reference genomes first |
+| `reads` | `ena-reads` (ENA portal) | Sequencing runs, ranked by strategy, platform and size |
+| `variants` | `ena-variants` (ENA portal) | VCF analyses with their index files |
+
+Each downloaded file is checked against its MD5 checksum, and a download that stops continues where it stopped.
+
+## Install
+
+BioDbCoRe needs Python 3.11 or later.
+
+With pip, from a clone of this repository:
+
+```sh
+pip install .
+```
+
+With conda:
+
+```sh
+conda install -c luppo -c conda-forge biodbcore
+```
+
+With Docker. The image writes to `/data`, so mount a folder there, or the files are lost when the container stops:
+
+```sh
+docker run --rm -v "$PWD/data:/data" luppo/biodbcore find --kind genome --organism "Saccharomyces cerevisiae"
+```
+
+## Find data
+
+Give the kind and an organism name or a taxonomy id:
+
+```console
+$ biodbcore find --kind genome --organism "Saccharomyces cerevisiae"
+ITEM                              REFERENCE  FILES  SIZE      CHECKSUM
+ncbi-genomes:GCF_000146045.2 R64  yes        1      3.8 MB    md5
+Fetch with: biodbcore fetch ncbi-genomes:GCF_000146045.2 --outdir <folder>
+```
+
+Or give an accession. BioDbCoRe selects the source from its form (`GCA_`/`GCF_`, `SRR`/`ERR`/`DRR`, `ERZ` or a `PRJ` study):
+
+```console
+$ biodbcore find ERZ290008
+ITEM                    REFERENCE  FILES  SIZE      CHECKSUM
+ena-variants:ERZ290008  no         2      3.6 kB    md5
+Fetch with: biodbcore fetch ena-variants:ERZ290008 --outdir <folder>
+```
+
+Filters for reads: `--instrument_platform`, `--library_strategy`, `--minimum_coverage` and `--maximum_coverage` (with `--genome_size_ungapped`), and `--include_subtaxa`. `--max_results` sets the number of items (10 by default). `--json` gives the result as JSON. `biodbcore find --help` lists all options.
+
+When nothing matches, `find` says so and exits 0:
+
+```console
+$ biodbcore find --kind variants --taxonomy_id 562
+No variants found for Escherichia coli (562) in ena-variants.
+```
+
+When a name matches several taxa, `find` lists them and exits 2. Use `--taxonomy_id` to select one:
+
+```console
+$ biodbcore find --kind genome --organism Morus
+TAXONOMY_ID  NAME   RANK
+3497         Morus  GENUS
+37577        Morus  GENUS
+The name Morus matches several taxa: Morus (3497, GENUS), Morus (37577, GENUS). Use --taxonomy_id.
+```
+
+## Fetch data
+
+Give the item that `find` shows, and the data folder:
+
+```console
+$ biodbcore fetch ena-reads:SRR28829774 --outdir data
+Downloading SRR28829774_1.fastq.gz (385.1 kB)
+Downloading SRR28829774_2.fastq.gz (424.3 kB)
+downloaded       data/reads/SRR28829774/SRR28829774_1.fastq.gz  md5
+downloaded       data/reads/SRR28829774/SRR28829774_2.fastq.gz  md5
+```
+
+A second `fetch` of the same item downloads nothing:
+
+```console
+$ biodbcore fetch ena-reads:SRR28829774 --outdir data
+already present  data/reads/SRR28829774/SRR28829774_1.fastq.gz  md5
+already present  data/reads/SRR28829774/SRR28829774_2.fastq.gz  md5
+```
+
+The last column tells how the file was checked: `md5`, `gzip` (the source gives no checksum), `size`, or `none`.
+
+### The data folder
+
+Files go to `<folder>/<kind>/<accession>/<file>`. Set the folder with `--outdir` or with the environment variable `BIODBCORE_DATA_DIR`. `--outdir` wins.
+
+Beside each file, BioDbCoRe writes:
+
+- `<file>.biodbcore.json`: the source record. It gives the item, the source, the URL, the size, the expected and actual MD5, the check, the time of the download (UTC), the BioDbCoRe version and the query.
+- `<file>.lock`: prevents two processes from downloading the same file at the same time. It stays after the download. You can delete it when no `fetch` runs.
+- `<file>.part`: only while a download runs or after it stopped. The next `fetch` continues it.
+
+### The size limit
+
+`fetch` refuses an item above 2 GB before it downloads anything, and tells you the option to add:
+
+```console
+$ biodbcore fetch ncbi-genomes:GCF_000146045.2 --outdir data --max_bytes 1MB
+Refused: GCF_000146045.2 has 1 file, 3.8 MB in total. The limit is 1 MB.
+To fetch it, add --max_bytes 4MB.
+```
+
+Set the limit with `--max_bytes` or with the environment variable `BIODBCORE_MAX_BYTES`, in bytes or with a unit (`500MB`, `2GB`).
+
+## Sources
+
+```console
+$ biodbcore sources
+NAME          KIND
+ena-reads     reads
+ena-variants  variants
+ncbi-genomes  genome
+```
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Done. This includes "nothing found". |
+| 1 | A source or a download failed, for example a checksum mismatch or an HTTP error. |
+| 2 | The command is not valid: an unknown option, organism, accession or item, an ambiguous name, no data folder, or an item above the size limit. |
+
+Messages go to stderr. Results go to stdout.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
