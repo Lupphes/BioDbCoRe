@@ -1,0 +1,68 @@
+import pytest
+
+from biodbcore.accessions import route
+from biodbcore.errors import UsageError
+from biodbcore.http import Client
+from biodbcore.model import Kind
+from biodbcore.organism import AmbiguousOrganism, Resolver
+from conftest import saved
+
+
+def resolver(server):
+    for name in ("Saccharomyces cerevisiae", "Morus", "Notanorganism xyz", "4932", "562", "999999999"):
+        server.add(f"/datasets/taxonomy/taxon/{name}", saved(f"ncbi/taxon-{name.replace(' ', '_')}.json"))
+    return Resolver(api=f"{server.url}/datasets"), Client(rates={"127.0.0.1": 1000.0})
+
+
+def test_name_resolves_to_one_taxon(server):
+    res, client = resolver(server)
+    organism = res.resolve(client, organism="Saccharomyces cerevisiae")
+    assert organism.taxonomy_id == 4932
+    assert organism.name == "Saccharomyces cerevisiae"
+    assert str(organism) == "Saccharomyces cerevisiae (4932)"
+
+
+def test_taxonomy_id_resolves_to_its_name(server):
+    res, client = resolver(server)
+    assert str(res.resolve(client, taxonomy_id=562)) == "Escherichia coli (562)"
+
+
+def test_name_with_several_taxa_gives_candidates(server):
+    res, client = resolver(server)
+    with pytest.raises(AmbiguousOrganism) as error:
+        res.resolve(client, organism="Morus")
+    assert [c.taxonomy_id for c in error.value.candidates] == [3497, 37577]
+    assert "3497" in str(error.value) and "37577" in str(error.value)
+
+
+@pytest.mark.parametrize("kwargs", [{"organism": "Notanorganism xyz"}, {"taxonomy_id": 999999999}])
+def test_unknown_organism(server, kwargs):
+    res, client = resolver(server)
+    with pytest.raises(UsageError, match="Unknown organism"):
+        res.resolve(client, **kwargs)
+
+
+class Stub:
+    def __init__(self, name, kind, pattern):
+        self.name, self.kind, self.pattern = name, kind, pattern
+
+    def accepts(self, accession):
+        import re
+
+        return re.fullmatch(self.pattern, accession) is not None
+
+
+def test_route_by_pattern():
+    from biodbcore import accessions
+
+    sources = [
+        Stub("ncbi-genomes", Kind.GENOME, accessions.GENOME),
+        Stub("ena-reads", Kind.READS, accessions.RUN),
+        Stub("ena-variants", Kind.VARIANTS, accessions.VARIANTS),
+    ]
+    assert route("GCF_000146045.2", sources).name == "ncbi-genomes"
+    assert route("SRR9330836", sources).name == "ena-reads"
+    assert route("ERZ290008", sources).name == "ena-variants"
+    assert route("PRJEB13488", sources).name == "ena-variants"
+    with pytest.raises(UsageError, match="Unknown accession: XYZ1"):
+        route("XYZ1", sources)

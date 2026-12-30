@@ -1,4 +1,6 @@
 import threading
+from pathlib import Path
+from urllib.parse import parse_qsl, unquote, urlsplit
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -31,6 +33,7 @@ class Route:
     chunk_size: int = 0
     chunk_delay: float = 0.0
     responses: list = field(default_factory=list)
+    handler: object = None
 
 
 class LocalServer:
@@ -63,9 +66,22 @@ class LocalServer:
                 pass
 
             def do_GET(self):
-                path = self.path.split("?", 1)[0]
-                server.requests.append({"path": path, "full_path": self.path, "headers": dict(self.headers)})
+                parts = urlsplit(self.path)
+                path = unquote(parts.path)
+                query = dict(parse_qsl(parts.query))
+                server.requests.append(
+                    {"path": path, "full_path": self.path, "query": query, "headers": dict(self.headers)}
+                )
                 route = server.routes.get(path)
+                if route is not None and route.handler is not None:
+                    answer = route.handler(query)
+                    status, body = answer if isinstance(answer, tuple) else (200, answer)
+                    body = body.encode() if isinstance(body, str) else body
+                    self.send_response(status)
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
                 if route is None:
                     self.send_response(404)
                     self.send_header("Content-Length", "0")
@@ -123,6 +139,17 @@ class LocalServer:
     def stop(self):
         self.httpd.shutdown()
         self.httpd.server_close()
+
+
+DATA = Path(__file__).parent / "data"
+
+
+def saved(name, server=None):
+    text = (DATA / name).read_text()
+    if server is not None:
+        text = text.replace("https://ftp.ncbi.nlm.nih.gov", f"{server.url}/ncbi-ftp")
+        text = text.replace("ftp.sra.ebi.ac.uk/", f"{server.url}/ena-ftp/")
+    return text
 
 
 @pytest.fixture

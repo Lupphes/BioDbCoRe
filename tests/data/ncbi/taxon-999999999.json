@@ -1,0 +1,17 @@
+{
+ "taxonomy_nodes": [
+  {
+   "query": [
+    "999999999"
+   ],
+   "errors": [
+    {
+     "reason": "The taxonomy name you specified (999999999) is not a recognized NCBI Taxonomy name.",
+     "invalid_identifiers": [
+      "999999999"
+     ]
+    }
+   ]
+  }
+ ]
+}
