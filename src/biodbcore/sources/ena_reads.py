@@ -67,7 +67,7 @@ class EnaReads:
         if total == 0:
             return SourceAnswer([], 0)
         if total >= PROGRESS_FROM:
-            log.info("Ranking %s run%s from ENA. A long list can take minutes.", f"{total:,}", "" if total == 1 else "s")
+            log.info("Ranking %s runs from ENA. A long list can take minutes.", f"{total:,}")
         ranked = sorted(search_counted(client, self.portal, "read_run", text, RANK_FIELDS, total), key=rank_key)
         top = [row["run_accession"] for row in ranked[:limit]]
         rows = {}

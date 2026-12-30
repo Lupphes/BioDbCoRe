@@ -259,7 +259,7 @@ def test_unquoted_organism_name_asks_for_quotes(run, server, argv, name):
     assert server.requests == []
 
 
-@pytest.mark.parametrize("progress_from,expected", [(1, "Ranking 1 run from ENA. A long list can take minutes.\n"), (2, "")])
+@pytest.mark.parametrize("progress_from,expected", [(1, "Ranking 1 runs from ENA. A long list can take minutes.\n"), (2, "")])
 def test_long_reads_ranking_prints_a_progress_line_on_stderr(run, server, monkeypatch, progress_from, expected):
     monkeypatch.setattr(ena_reads, "PROGRESS_FROM", progress_from)
     server.add("/ena/count", handler=lambda q: "count\n1\n")
