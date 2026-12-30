@@ -15,7 +15,7 @@ The variants source SHALL search ENA analyses of type `SEQUENCE_VARIATION` under
 
 #### Scenario: No VCF
 - **WHEN** the user finds `variants` for taxonomy id 562
-- **THEN** the answer has zero items and no error
+- **THEN** the answer has zero items, no error, and the CLI prints `No variants found for Escherichia coli (562) in ena-variants.`
 
 ### Requirement: VCF by analysis or study accession
 The variants source SHALL accept an ERZ analysis accession and a PRJEB study accession.

@@ -27,12 +27,19 @@ Publishing to anaconda.org and Docker Hub SHALL run only for a version tag `v*` 
 - **WHEN** a commit is pushed to master without a tag
 - **THEN** the tests run and nothing is published
 
-### Requirement: Docker image keeps today's call
-The Docker image SHALL have no ENTRYPOINT, so that `docker run luppo/biodbcore biodbcore ...` works as today, and SHALL include BLAST+ from release 1.0.0.
+### Requirement: Docker image runs biodbcore
+The Docker image SHALL have the ENTRYPOINT `biodbcore` and SHALL include BLAST+ from release 1.0.0.
 
-#### Scenario: Legacy call in Docker
-- **WHEN** a user runs `docker run --rm luppo/biodbcore:0.2.0 biodbcore --help`
-- **THEN** the help text shows the legacy options
+#### Scenario: Help in Docker
+- **WHEN** a user runs `docker run --rm luppo/biodbcore:0.2.0 --help`
+- **THEN** the help lists `find`, `fetch` and `sources`
+
+### Requirement: Old releases stay published
+Publishing SHALL NOT delete or overwrite an existing Docker tag other than `latest`, or an existing conda version.
+
+#### Scenario: Pinned old image
+- **WHEN** 0.2.0 is published
+- **THEN** `luppo/biodbcore:1b8dd90e307a6937b09b9d7088f3b8ec5e8dacc8` and conda `luppo::biodbcore=0.1.3` still resolve
 
 ### Requirement: No personal data in the tool
 The code and packages SHALL hold no default email address or user name that the tool sends to a source.

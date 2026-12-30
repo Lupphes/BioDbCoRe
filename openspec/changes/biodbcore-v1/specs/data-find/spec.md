@@ -42,9 +42,9 @@ Each item in an answer SHALL list its files with URL, size when the source gives
 ### Requirement: Nothing found is an answer
 When no source has an item, the system SHALL return zero items with a message that names the kind, the organism and the sources searched, and SHALL NOT report an error.
 
-#### Scenario: No VCF for E. coli
-- **WHEN** the user finds `variants` for taxonomy id 562
-- **THEN** the answer has zero items, the CLI exits 0 and prints `No variants found for Escherichia coli (562) in ena-variants.`
+#### Scenario: No runs for an organism
+- **WHEN** the user finds `reads` for a taxon that has no ENA runs
+- **THEN** the answer has zero items, the CLI exits 0 and prints `No reads found for <organism> (<taxonomy id>) in ena-reads.`
 
 ### Requirement: One failing source does not hide the others
 When one source fails, the answer SHALL hold the items of the other sources and a warning that names the failed source.

@@ -60,7 +60,7 @@ Fetch SHALL skip a file whose record matches the item and whose size matches, an
 - **WHEN** the same fetch runs twice
 - **THEN** the second run sends no data request and reports the file as already present
 
-#### Scenario: File from version 0.1.x
+#### Scenario: File without a record
 - **WHEN** a final file exists without a record and its MD5 does not match the source
 - **THEN** fetch downloads it again
 
