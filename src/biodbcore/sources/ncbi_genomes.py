@@ -20,7 +20,8 @@ class NcbiGenomes:
     def find(self, query, client, limit):
         if query.accession:
             reports, _ = self._reports(client, f"genome/accession/{query.accession}/dataset_report", {})
-            return SourceAnswer([self._item(client, r) for r in reports[:1]], min(len(reports), 1))
+            items = [self._item(client, r, _is_reference(r)) for r in reports[:1]]
+            return SourceAnswer(items, len(items))
         taxon = query.organism.taxonomy_id
         path = f"genome/taxon/{taxon}/dataset_report"
         references, total = self._reports(client, path, {"filters.reference_only": "true"})
@@ -59,9 +60,10 @@ class NcbiGenomes:
         accession = report["accession"]
         folder = self._ftp_folder(client, accession)
         name = folder.rstrip("/").rsplit("/", 1)[1] + "_genomic.fna.gz"
-        md5, size = self._md5(client, folder, name), self._size(client, folder + name)
-        if md5 is None and size is None:
-            raise SourceError(f"The NCBI folder of {accession} has no file {name}.")
+        md5 = self._md5(client, folder, name)
+        if md5 is None:
+            raise SourceError(f"The NCBI folder of {accession} gives no MD5 for {name}.")
+        size = self._size(client, folder + name)
         file = RemoteFile(url=folder + name, name=name, bytes=size, md5=md5, format="fna.gz")
         info, stats = report["assembly_info"], report.get("assembly_stats", {})
         details = {
@@ -98,6 +100,10 @@ class NcbiGenomes:
         response = client.head(url)
         length = response.headers.get("Content-Length")
         return int(length) if response.status_code == 200 and length and length.isdigit() else None
+
+
+def _is_reference(report):
+    return report.get("assembly_info", {}).get("refseq_category") == "reference genome"
 
 
 def _integer(value):

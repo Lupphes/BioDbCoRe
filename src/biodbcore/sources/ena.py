@@ -26,6 +26,10 @@ def remote_files(row, url_field, bytes_field, md5_field):
     urls = _split(row.get(url_field))
     sizes = _split(row.get(bytes_field))
     digests = _split(row.get(md5_field))
+    if any(values and len(values) != len(urls) for values in (sizes, digests)):
+        raise SourceError(
+            f"ENA lists {len(urls)} files with {len(sizes)} sizes and {len(digests)} MD5 values: {row.get(url_field)}."
+        )
     files = []
     for index, path in enumerate(urls):
         url = path if path.startswith(("http://", "https://")) else f"https://{path}"

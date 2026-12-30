@@ -102,6 +102,7 @@ def test_find_by_accession(server):
     source = NcbiGenomes(api=f"{server.url}/datasets")
     answer = source.find(Query(accession="GCF_000146045.2"), Client(rates={"127.0.0.1": 1000.0}), 10)
     assert [i.id for i in answer.items] == ["ncbi-genomes:GCF_000146045.2"]
+    assert answer.items[0].reference
     assert source.accepts("GCA_019431265.1") and not source.accepts("SRR1")
 
 
@@ -119,7 +120,7 @@ def test_missing_fasta_by_accession_is_a_source_error(server):
     server.add(f"{folder}md5checksums.txt", "")
     del server.routes[f"{folder}GCF_000240185.1_ASM24018v2_genomic.fna.gz"]
     source = NcbiGenomes(api=f"{server.url}/datasets")
-    with pytest.raises(SourceError, match="has no file"):
+    with pytest.raises(SourceError, match=r"gives no MD5 for GCF_000240185.1_ASM24018v2_genomic.fna.gz\.$"):
         source.find(Query(accession="GCF_000240185.1"), Client(rates={"127.0.0.1": 1000.0}), 10)
 
 
@@ -142,3 +143,13 @@ def test_total_comes_from_ncbi_beyond_the_first_page(server):
     answer = find(server, 4931, limit=2)
     assert answer.total == 2500
     assert answer.notes[-1] == "Ranked the first 8 of 2,500 assemblies."
+
+
+def test_genome_without_md5_is_left_out(server):
+    serve_ncbi(server, [573])
+    server.add("/ncbi-ftp/genomes/all/GCF/000/240/185/GCF_000240185.1_ASM24018v2/md5checksums.txt", "")
+    answer = find(server, 573)
+    assert answer.items == []
+    assert answer.notes == [
+        "GCF_000240185.1 is left out: The NCBI folder of GCF_000240185.1 gives no MD5 for GCF_000240185.1_ASM24018v2_genomic.fna.gz."
+    ]
