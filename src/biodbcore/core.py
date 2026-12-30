@@ -78,7 +78,7 @@ def find(
     if filters and (accession is not None or str(kind) != Kind.READS):
         raise UsageError(f"Read filters apply only to reads found by organism or taxonomy id: {', '.join(sorted(filters))}.")
     if accession is not None:
-        return _find_accession(accession.strip(), available, client, max_results)
+        return _find_accession(accession.strip(), kind, available, client, max_results)
     if kind is None:
         raise UsageError("Give the kind of data: " + ", ".join(k.value for k in Kind) + ".")
     kind = _kind(kind)
@@ -109,8 +109,10 @@ def find(
     return result
 
 
-def _find_accession(accession, available, client, max_results):
+def _find_accession(accession, kind, available, client, max_results):
     source = route(accession, sorted(available, key=lambda s: s.name))
+    if kind is not None and str(kind) != source.kind:
+        raise UsageError(f"{accession} is {source.kind} data, not {kind}.")
     answer = source.find(Query(kind=source.kind, accession=accession), client, max_results)
     result = FindResult(str(source.kind), accession=accession, items=answer.items, total=answer.total)
     result.searched, result.notes = [source.name], answer.notes

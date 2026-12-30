@@ -54,6 +54,9 @@ def main(argv=None, *, client=None, sources=None, resolver=None):
     except BioDbCoReError as error:
         print(error, file=sys.stderr)
         return error.exit_code
+    except OSError as error:
+        print(f"Cannot write {error.filename or 'a file'}: {error.strerror or error}.", file=sys.stderr)
+        return 1
     except KeyboardInterrupt:
         print("Stopped. A partial file stays as .part and the next fetch resumes it.", file=sys.stderr)
         return 130
@@ -92,7 +95,8 @@ def _find(args, client, sources, resolver):
     elif result.candidates:
         print(_table(["TAXONOMY_ID", "NAME", "RANK"], [[str(c.taxonomy_id), c.name, c.rank or ""] for c in result.candidates]))
     elif not result.items:
-        print(result.message)
+        for line in result.notes + ([result.message] if result.message else []):
+            print(line)
     else:
         _print_items(result)
     if result.candidates:

@@ -205,3 +205,38 @@ def test_coverage_must_be_a_finite_number_of_0_or_more(run, server, value):
     code, out, err = run("find", *argv)
     assert (code, out) == (2, "")
     assert err == f"Coverage must be a number of 0 or more: {float(value)}.\n"
+
+
+def test_outdir_that_is_a_file_exits_1_with_a_message(run, server, tmp_path):
+    serve_variants(server, saved("ena/variants-ERZ290008.tsv", server))
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    code, out, err = run("fetch", "ena-variants:ERZ290008", "--outdir", str(blocker))
+    assert (code, out) == (1, "")
+    assert err.startswith("Cannot write ") and "Traceback" not in err
+
+
+def test_kind_that_does_not_match_the_accession_exits_2(run, server):
+    code, out, err = run("find", "--kind", "variants", "GCF_000146045.2")
+    assert (code, out, err) == (2, "", "GCF_000146045.2 is genome data, not variants.\n")
+    assert server.requests == []
+
+
+@pytest.mark.parametrize(
+    "argv,message",
+    [
+        (("--minimum_coverage", "5", "--genome_size_ungapped", "-100"), "The genome size must be 1 base or more: -100."),
+        (("--minimum_coverage", "50", "--maximum_coverage", "5", "--genome_size_ungapped", "100"), "The minimum coverage 50.0 is above the maximum 5.0."),
+    ],
+)
+def test_coverage_bounds_exit_2(run, server, argv, message):
+    code, out, err = run("find", "--kind", "reads", "--taxonomy_id", "4932", *argv)
+    assert (code, out, err) == (2, "", message + "\n")
+
+
+def test_notes_are_shown_when_no_item_is_left(run, server):
+    server.add("/ena/count", handler=lambda q: "count\n1\n")
+    rank = "run_accession\tlibrary_strategy\tinstrument_platform\tbase_count\nSRR1\tWGS\tILLUMINA\t10\n"
+    server.add("/ena/search", handler=lambda q: rank if q["fields"].startswith("run_accession,library") else "")
+    code, out, err = run("find", "--kind", "reads", "--taxonomy_id", "4932")
+    assert (code, out) == (0, "SRR1 is left out: ENA gave no details for it.\n")
