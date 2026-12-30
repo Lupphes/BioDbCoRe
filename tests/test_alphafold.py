@@ -1,0 +1,74 @@
+import pytest
+
+from biodbcore.accessions import STRUCTURE_BY_ORGANISM
+from biodbcore.errors import SourceError, UsageError
+from biodbcore.http import Client
+from biodbcore.model import Kind, Organism, Query
+from biodbcore.sources.alphafold import Alphafold
+from conftest import saved
+
+CLIENT = Client(rates={"127.0.0.1": 1000.0})
+
+
+def source(server):
+    return Alphafold(api=f"{server.url}/api")
+
+
+@pytest.mark.parametrize("accession", ["P00330", "A0A023GPI8", "AF-P00330-F1", "AF-A0A023GPI8-F12"])
+def test_accepts_uniprot_accessions_and_model_ids(accession):
+    assert Alphafold().accepts(accession)
+
+
+@pytest.mark.parametrize("accession", ["4W6Z", "AF-P00330", "AF-0000000002907915", "reviewed-559292"])
+def test_refuses_other_text(accession):
+    assert not Alphafold().accepts(accession)
+
+
+def test_accession_gives_the_model_of_the_alphafold_database(server):
+    server.add("/api/prediction/P00330", saved("alphafold/prediction-P00330.json"))
+    answer = source(server).find(Query(accession="P00330"), CLIENT, 10)
+    assert answer.total == 1
+    item = answer.items[0]
+    assert (item.id, item.kind, item.title) == ("alphafold:AF-P00330-F1", Kind.STRUCTURE, "AlphaFold model of Alcohol dehydrogenase 1")
+    assert item.details == {
+        "uniprot_accession": "P00330",
+        "organism": "Saccharomyces cerevisiae (strain ATCC 204508 / S288c)",
+        "taxonomy_id": 559292,
+        "gene": "ADH1",
+        "residues": 348,
+        "mean_plddt": 96.38,
+        "model_version": 6,
+    }
+    (remote,) = item.files
+    assert (remote.name, remote.bytes, remote.md5, remote.format, remote.encoding) == (
+        "AF-P00330-F1-model_v6.cif.gz",
+        None,
+        None,
+        "cif.gz",
+        "gzip",
+    )
+    assert remote.url == "https://alphafold.ebi.ac.uk/files/AF-P00330-F1-model_v6.cif"
+
+
+def test_model_id_gives_the_same_item(server):
+    server.add("/api/prediction/AF-P00330-F1", saved("alphafold/prediction-P00330.json"))
+    answer = source(server).find(Query(accession="AF-P00330-F1"), CLIENT, 10)
+    assert [i.id for i in answer.items] == ["alphafold:AF-P00330-F1"]
+
+
+def test_accession_without_model_gives_no_items(server):
+    server.add("/api/prediction/A0A000ZZZ9", handler=lambda q: (404, "{}"))
+    answer = source(server).find(Query(accession="A0A000ZZZ9"), CLIENT, 10)
+    assert answer.items == [] and answer.total == 0
+
+
+def test_other_answer_is_an_error(server):
+    server.add("/api/prediction/P00330", handler=lambda q: (403, "Forbidden"))
+    with pytest.raises(SourceError, match="AlphaFold answered HTTP 403 for P00330."):
+        source(server).find(Query(accession="P00330"), CLIENT, 10)
+
+
+def test_organism_is_refused_with_the_way_to_find_structures():
+    with pytest.raises(UsageError) as error:
+        Alphafold().find(Query(kind=Kind.STRUCTURE, organism=Organism(4932, "S")), CLIENT, 10)
+    assert str(error.value) == STRUCTURE_BY_ORGANISM

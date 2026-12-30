@@ -1,0 +1,48 @@
+from ..accessions import ALPHAFOLD, PROTEIN, STRUCTURE_BY_ORGANISM, matches
+from ..errors import SourceError, UsageError
+from ..model import Item, Kind, RemoteFile, SourceAnswer
+
+API = "https://alphafold.ebi.ac.uk/api"
+
+
+class Alphafold:
+    name = "alphafold"
+    kind = Kind.STRUCTURE
+
+    def __init__(self, api=API):
+        self.api = api
+
+    def accepts(self, accession):
+        return matches(PROTEIN, accession) or matches(ALPHAFOLD, accession)
+
+    def find(self, query, client, limit):
+        if not query.accession:
+            raise UsageError(STRUCTURE_BY_ORGANISM)
+        response = client.get(f"{self.api}/prediction/{query.accession}")
+        if response.status_code == 404:
+            return SourceAnswer([], 0)
+        if response.status_code != 200:
+            raise SourceError(f"AlphaFold answered HTTP {response.status_code} for {query.accession}.")
+        wanted = query.accession if matches(ALPHAFOLD, query.accession) else None
+        items = [
+            self._item(entry)
+            for entry in response.json()
+            if matches(ALPHAFOLD, entry.get("entryId", "")) and wanted in (None, entry["entryId"])
+        ]
+        items.sort(key=lambda item: item.accession)
+        return SourceAnswer(items[:limit], len(items))
+
+    def _item(self, entry):
+        version = entry["latestVersion"]
+        remote = RemoteFile(entry["cifUrl"], f"{entry['entryId']}-model_v{version}.cif.gz", None, None, "cif.gz", "gzip")
+        details = {
+            "uniprot_accession": entry.get("uniprotAccession"),
+            "organism": entry.get("organismScientificName"),
+            "taxonomy_id": entry.get("taxId"),
+            "gene": entry.get("gene"),
+            "residues": entry["uniprotEnd"] - entry["uniprotStart"] + 1,
+            "mean_plddt": entry.get("globalMetricValue"),
+            "model_version": version,
+        }
+        title = f"AlphaFold model of {entry.get('uniprotDescription') or entry.get('uniprotAccession')}"
+        return Item(self.name, entry["entryId"], self.kind, title, (remote,), details=details)

@@ -28,6 +28,7 @@ setup(
             "ena-reads = biodbcore.sources.ena_reads:EnaReads",
             "ena-variants = biodbcore.sources.ena_variants:EnaVariants",
             "uniprot = biodbcore.sources.uniprot:Uniprot",
+            "alphafold = biodbcore.sources.alphafold:Alphafold",
         ],
         "tooluniverse.plugins": ["biodbcore = biodbcore.tooluniverse"],
     },
