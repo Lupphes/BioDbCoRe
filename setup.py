@@ -1,37 +1,33 @@
-from setuptools import setup, find_packages
+import re
+from pathlib import Path
+
+from setuptools import find_packages, setup
+
+version = re.search(
+    r'^__version__ = "([^"]+)"', Path("src/biodbcore/__init__.py").read_text(), re.M
+).group(1)
 
 setup(
     name="biodbcore",
-    version="0.1.3",
+    version=version,
     packages=find_packages(where="src"),
     package_dir={"": "src"},
+    package_data={"biodbcore": ["data/*.json"]},
     install_requires=[
-        "pandas==2.2.3",
-        "numpy==2.2.4",
-        "pyarrow==19.0.0",
-        "python-dateutil==2.9.0.post0",
-        "pytz==2024.1",
-        "requests==2.32.3",
-        "tqdm==4.67.1",
-        "urllib3==2.3.0",
-        "certifi==2025.1.31",
-        "charset-normalizer==3.4.1",
-        "idna==3.10",
-        "six==1.17.0"
+        "requests>=2.32",
+        "filelock>=3.13",
     ],
-    entry_points={
-        "console_scripts": [
-            "biodbcore=biodbcore.biodbcore:main",
-        ]
-    },
-    python_requires=">=3.10",
+    python_requires=">=3.11",
     author="Ondřej Sloup",
     author_email="dev@lupphes.com",
-    description="BioDbCoRe - Biological Database Core Tool",
+    description="BioDbCoRe: find and fetch biological data files",
     url="https://github.com/Lupphes/biodbcore",
     license="MIT",
     classifiers=[
-        "Programming Language :: Python :: 3.10",
+        "Programming Language :: Python :: 3.11",
+        "Programming Language :: Python :: 3.12",
+        "Programming Language :: Python :: 3.13",
+        "Programming Language :: Python :: 3.14",
         "License :: OSI Approved :: MIT License",
         "Operating System :: OS Independent",
     ],
