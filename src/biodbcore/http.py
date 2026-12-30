@@ -1,6 +1,9 @@
+import email.utils
+import math
 import os
 import threading
 import time
+from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 import requests
@@ -29,7 +32,7 @@ class Client:
         self.rates = dict(rates or {})
         self.sleep = sleep
         self.clock = clock
-        self.session = requests.Session()
+        self.session = _Session()
         self._next_slot = {}
         self._lock = threading.Lock()
 
@@ -97,7 +100,21 @@ class Client:
         raise AssertionError("unreachable")
 
 
+class _Session(requests.Session):
+    def rebuild_auth(self, prepared_request, response):
+        super().rebuild_auth(prepared_request, response)
+        if not _in_domain(urlsplit(prepared_request.url).hostname or "", NCBI_DOMAIN):
+            prepared_request.headers.pop("api-key", None)
+
+
 def _retry_after(response):
-    value = response.headers.get("Retry-After", "")
-    seconds = int(value) if value.isdigit() else 1
-    return min(seconds, MAX_RETRY_AFTER)
+    value = response.headers.get("Retry-After", "").strip()
+    if value.isdigit():
+        seconds = int(value)
+    else:
+        try:
+            moment = email.utils.parsedate_to_datetime(value)
+            seconds = math.ceil((moment - datetime.now(timezone.utc)).total_seconds())
+        except (TypeError, ValueError):
+            seconds = 1
+    return min(max(seconds, 1), MAX_RETRY_AFTER)

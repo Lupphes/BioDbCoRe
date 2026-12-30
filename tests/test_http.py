@@ -1,9 +1,12 @@
+import email.utils
 import re
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
 import biodbcore
+from biodbcore import http
 from biodbcore.errors import SourceError
 from biodbcore.http import Client
 
@@ -139,3 +142,23 @@ def test_broken_reply_is_retried_then_a_source_error(server):
     with pytest.raises(SourceError, match=r"^127.0.0.1 did not answer after 4 tries: ChunkedEncodingError.$"):
         client.get(url)
     assert (len(server.data_requests("/a")), fake.sleeps) == (4, [1, 2, 4])
+
+
+def test_api_key_is_not_sent_on_after_a_redirect_to_another_host(server, monkeypatch):
+    monkeypatch.setattr(http, "NCBI_DOMAIN", "127.0.0.1")
+    target = f"http://localhost:{server.httpd.server_port}/elsewhere"
+    server.add("/elsewhere", b"ok")
+    url = server.add("/start", b"", responses=[(302, {"Location": target})])
+    client, _ = make_client(api_key="secret", rates={"127.0.0.1": 1000.0, "localhost": 1000.0})
+    assert client.get(url).content == b"ok"
+    first, second = server.requests
+    assert first["headers"].get("api-key") == "secret"
+    assert "api-key" not in {key.lower() for key in second["headers"]}
+
+
+def test_retry_after_as_a_date(server):
+    when = email.utils.format_datetime(datetime.now(timezone.utc) + timedelta(seconds=5), usegmt=True)
+    url = server.add("/a", b"ok", responses=[(429, {"Retry-After": when})])
+    client, fake = make_client()
+    client.get(url)
+    assert 3 <= max(fake.sleeps) <= 6
