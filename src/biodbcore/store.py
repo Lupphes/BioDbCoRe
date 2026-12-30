@@ -47,10 +47,11 @@ def fetch_file(client, item, remote, final, max_bytes=None, query=None):
         if final.exists():
             record = read_record(final)
             if record_matches(record, remote, final):
-                expected = _expected_md5(record, remote)
-                if not expected or md5_of(final) == expected:
+                if _md5_unchanged(record, remote, final):
                     return FileOutcome(final, "present", record)
-                log.info("%s changed on disk: its MD5 is not %s. Downloading it again.", remote.name, expected)
+                log.info(
+                    "%s changed on disk: its MD5 is not %s. Downloading it again.", remote.name, _expected_md5(record, remote)
+                )
             else:
                 check, digest = _check_existing(remote, final)
                 if check:
@@ -71,8 +72,12 @@ def present_record(remote, final):
     record = read_record(final)
     if not record_matches(record, remote, final):
         return None
+    return record if _md5_unchanged(record, remote, final) else None
+
+
+def _md5_unchanged(record, remote, final):
     expected = _expected_md5(record, remote)
-    return record if not expected or md5_of(final) == expected else None
+    return not expected or md5_of(final) == expected
 
 
 def _expected_md5(record, remote):

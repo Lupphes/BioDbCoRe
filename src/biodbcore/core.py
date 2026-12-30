@@ -148,7 +148,7 @@ def fetch(item, outdir=None, max_bytes=None, *, client=None, sources=None):
         outcome = fetch_file(client, found, remote, target / remote.name, max_bytes=spare, query={"item": found.id})
         if remote.bytes is None and outcome.status == "downloaded":
             spare -= outcome.record["bytes"]
-        elif remote.bytes is not None and remote in pending and outcome.status != "downloaded":
+        elif remote.bytes is not None and outcome.status != "downloaded":
             spare += remote.bytes
         outcomes.append(outcome)
     return FetchResult(found, outcomes)
