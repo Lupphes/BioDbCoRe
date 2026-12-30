@@ -77,7 +77,7 @@ def test_restart_when_source_ignores_range(server, tmp_path):
 
 
 def test_resume_after_sigkill(server, tmp_path):
-    url = server.add("/f", BODY, chunk_size=4096, chunk_delay=0.01)
+    url = server.add("/f", BODY, chunk_size=4096, chunk_delay=0.05)
     final = tmp_path / "data.bin"
     part = tmp_path / "data.bin.part"
     child = subprocess.Popen([sys.executable, "-c", _fetch_script(url, final)])
