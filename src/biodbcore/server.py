@@ -1,5 +1,6 @@
 import functools
 import time
+from typing import Annotated
 
 import anyio
 import anyio.from_thread
@@ -7,6 +8,7 @@ import anyio.to_thread
 from mcp.server import MCPServer
 from mcp.server.mcpserver import Context
 from mcp.types import CallToolResult, TextContent
+from pydantic import Field
 
 from . import __version__, toolset
 from .errors import BioDbCoReError
@@ -21,12 +23,12 @@ def build_server(*, client=None, sources=None, resolver=None):
 
     @server.tool(name="find_data", description=toolset.FIND_DESCRIPTION, structured_output=False)
     async def find_data(
-        kind: str | None = None,
-        organism: str | None = None,
-        taxonomy_id: int | None = None,
-        accession: str | None = None,
-        filters: dict[str, str | int | float | bool] | None = None,
-        max_results: int = 10,
+        kind: Annotated[str | None, Field(description=toolset.ARGUMENTS["kind"])] = None,
+        organism: Annotated[str | None, Field(description=toolset.ARGUMENTS["organism"])] = None,
+        taxonomy_id: Annotated[int | None, Field(description=toolset.ARGUMENTS["taxonomy_id"])] = None,
+        accession: Annotated[str | None, Field(description=toolset.ARGUMENTS["accession"])] = None,
+        filters: Annotated[dict[str, str | int | float | bool] | None, Field(description=toolset.ARGUMENTS["filters"])] = None,
+        max_results: Annotated[int, Field(description=toolset.ARGUMENTS["max_results"])] = 10,
     ) -> dict | CallToolResult:
         return await _in_thread(
             toolset.find_data,
@@ -42,7 +44,12 @@ def build_server(*, client=None, sources=None, resolver=None):
         )
 
     @server.tool(name="fetch_data", description=toolset.FETCH_DESCRIPTION, structured_output=False)
-    async def fetch_data(item: str, ctx: Context, subfolder: str | None = None, max_bytes: int | str | None = None) -> dict:
+    async def fetch_data(
+        item: Annotated[str, Field(description=toolset.ARGUMENTS["item"])],
+        ctx: Context,
+        subfolder: Annotated[str | None, Field(description=toolset.ARGUMENTS["subfolder"])] = None,
+        max_bytes: Annotated[int | str | None, Field(description=toolset.ARGUMENTS["max_bytes"])] = None,
+    ) -> dict | CallToolResult:
         files = {}
         sent = {"at": 0.0, "done": 0}
 

@@ -109,6 +109,12 @@ def test_arguments_outside_the_schema_are_not_passed_on(universe, server):
     assert result["status"] == "success"
 
 
+def test_configs_have_the_argument_descriptions():
+    for config in configs().values():
+        for name, schema in config["parameter"]["properties"].items():
+            assert schema["description"] == toolset.ARGUMENTS[name], (config["name"], name)
+
+
 def test_calls_share_one_http_client(universe, monkeypatch):
     from biodbcore.http import Client
     from biodbcore.tooluniverse.tools import BioDbCoReFetchData, BioDbCoReFindData
@@ -120,6 +126,11 @@ def test_calls_share_one_http_client(universe, monkeypatch):
     BioDbCoReFindData(configs()["BioDbCoRe_find_data"]).run({"accession": "ERZ290008"})
     BioDbCoReFetchData(configs()["BioDbCoRe_fetch_data"]).run({"item": "ena-variants:ERZ290008"})
     assert isinstance(seen[0], Client) and seen[0] is seen[1]
+
+
+def test_unknown_read_filter_is_an_error_result(universe):
+    result = run(universe, "BioDbCoRe_find_data", kind="reads", taxonomy_id=4932, filters={"platform": "ILLUMINA"})
+    assert result["error"].startswith("Unknown read filter: platform. Valid names: ")
 
 
 def test_unwritable_data_folder_gives_the_cli_text(universe, server, tmp_path, monkeypatch):

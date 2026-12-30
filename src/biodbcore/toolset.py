@@ -10,6 +10,22 @@ FETCH_DESCRIPTION = (
     "Resumes partial files and checks checksums. Refuses files above max_bytes. Returns paths, not file content."
 )
 SOURCES_DESCRIPTION = "List the data sources and tools that are installed, with the kinds each one serves."
+ARGUMENTS = {
+    "kind": "genome, reads or variants. Needed with organism or taxonomy_id.",
+    "organism": "Scientific name, for example Saccharomyces cerevisiae",
+    "taxonomy_id": "NCBI taxonomy id",
+    "accession": "GCF_, GCA_, SRR, ERR, DRR, ERZ or PRJEB accession",
+    "filters": (
+        "Read filters, only for kind reads with organism or taxonomy_id: include_subtaxa (true or false), "
+        "instrument_platform (text, for example ILLUMINA), library_strategy (text, for example WGS), "
+        "minimum_coverage and maximum_coverage (numbers, need genome_size_ungapped), "
+        "genome_size_ungapped (whole number of bases). Other names are refused."
+    ),
+    "max_results": "Most items to return, default 10",
+    "item": "Item id from find_data, for example ncbi-genomes:GCF_000146045.2",
+    "subfolder": "Folder below the data folder (BIODBCORE_DATA_DIR)",
+    "max_bytes": "Size limit in bytes or with a unit, for example 500MB. Default 2GB",
+}
 TEXT_LIMIT = 200
 
 

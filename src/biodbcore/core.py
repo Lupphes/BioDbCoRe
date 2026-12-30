@@ -1,3 +1,4 @@
+import json
 import math
 import os
 import re
@@ -16,6 +17,14 @@ from .store import FileOutcome, fetch_file, present_record
 
 DEFAULT_MAX_RESULTS = 10
 DEFAULT_MAX_BYTES = 2 * 10**9
+READ_FILTERS = {
+    "include_subtaxa": ((bool,), "true or false"),
+    "instrument_platform": ((str,), "text"),
+    "library_strategy": ((str,), "text"),
+    "minimum_coverage": ((int, float), "a number"),
+    "maximum_coverage": ((int, float), "a number"),
+    "genome_size_ungapped": ((int,), "a whole number"),
+}
 UNITS = {"": 1, "B": 1, "KB": 10**3, "MB": 10**6, "GB": 10**9, "TB": 10**12}
 
 
@@ -77,6 +86,7 @@ def find(
         raise UsageError("max_results must be 1 or more.")
     if filters and (accession is not None or str(kind) != Kind.READS):
         raise UsageError(f"Read filters apply only to reads found by organism or taxonomy id: {', '.join(sorted(filters))}.")
+    _check_read_filters(filters or {})
     if accession is not None:
         return _find_accession(accession.strip(), kind, available, client, max_results)
     if kind is None:
@@ -107,6 +117,15 @@ def find(
         names = ", ".join(result.searched)
         result.message = f"No {kind} found for {found} in {names}."
     return result
+
+
+def _check_read_filters(filters):
+    for name, value in filters.items():
+        if name not in READ_FILTERS:
+            raise UsageError(f"Unknown read filter: {name}. Valid names: {', '.join(sorted(READ_FILTERS))}.")
+        types, wanted = READ_FILTERS[name]
+        if isinstance(value, bool) != (types == (bool,)) or not isinstance(value, types):
+            raise UsageError(f"The read filter {name} must be {wanted}, not {json.dumps(value)}.")
 
 
 def _find_accession(accession, kind, available, client, max_results):

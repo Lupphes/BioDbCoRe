@@ -10,7 +10,7 @@
         "organism": {"type": ["string", "null"], "description": "Scientific name, for example Saccharomyces cerevisiae"},
         "taxonomy_id": {"type": ["integer", "null"], "description": "NCBI taxonomy id"},
         "accession": {"type": ["string", "null"], "description": "GCF_, GCA_, SRR, ERR, DRR, ERZ or PRJEB accession"},
-        "filters": {"type": ["object", "null"], "description": "Read filters: instrument_platform, library_strategy, minimum_coverage, maximum_coverage, genome_size_ungapped, include_subtaxa"},
+        "filters": {"type": ["object", "null"], "description": "Read filters, only for kind reads with organism or taxonomy_id: include_subtaxa (true or false), instrument_platform (text, for example ILLUMINA), library_strategy (text, for example WGS), minimum_coverage and maximum_coverage (numbers, need genome_size_ungapped), genome_size_ungapped (whole number of bases). Other names are refused."},
         "max_results": {"type": ["integer", "null"], "description": "Most items to return, default 10"}
       },
       "required": []

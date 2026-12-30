@@ -298,3 +298,28 @@ def test_checked_known_file_gives_its_room_back(server, tmp_path):
     (tmp_path / "variants" / "X1" / "k.vcf.gz").write_bytes(known_body)
     result = core.fetch("v:X1", outdir=tmp_path, max_bytes=10, client=CLIENT, sources=[source])
     assert [o.status for o in result.files] == ["checked", "downloaded"]
+
+
+def test_unknown_read_filter_is_refused():
+    with pytest.raises(UsageError) as error:
+        core.find(kind="reads", taxonomy_id=4932, filters={"platform": "ILLUMINA"}, sources=[])
+    assert str(error.value) == (
+        "Unknown read filter: platform. Valid names: genome_size_ungapped, include_subtaxa, "
+        "instrument_platform, library_strategy, maximum_coverage, minimum_coverage."
+    )
+
+
+@pytest.mark.parametrize(
+    ("filters", "message"),
+    [
+        ({"minimum_coverage": "40"}, 'The read filter minimum_coverage must be a number, not "40".'),
+        ({"maximum_coverage": True}, "The read filter maximum_coverage must be a number, not true."),
+        ({"genome_size_ungapped": 1.5}, "The read filter genome_size_ungapped must be a whole number, not 1.5."),
+        ({"instrument_platform": 454}, "The read filter instrument_platform must be text, not 454."),
+        ({"include_subtaxa": "false"}, 'The read filter include_subtaxa must be true or false, not "false".'),
+    ],
+)
+def test_read_filter_of_the_wrong_type_is_refused(filters, message):
+    with pytest.raises(UsageError) as error:
+        core.find(kind="reads", taxonomy_id=4932, filters=filters, sources=[])
+    assert str(error.value) == message

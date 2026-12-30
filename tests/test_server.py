@@ -67,6 +67,17 @@ def test_tool_names_and_descriptions():
     }
 
 
+def test_every_argument_has_its_description():
+    async def go():
+        async with Client(build_server(sources=[])) as client:
+            return (await client.list_tools()).tools
+
+    for tool in anyio.run(go):
+        for name, schema in tool.input_schema["properties"].items():
+            assert schema["description"] == toolset.ARGUMENTS[name], (tool.name, name)
+    assert "instrument_platform" in toolset.ARGUMENTS["filters"]
+
+
 def test_calls_share_one_http_client(monkeypatch):
     seen = []
     monkeypatch.setattr(toolset, "find_data", lambda **arguments: seen.append(arguments["client"]) or {})
@@ -74,6 +85,12 @@ def test_calls_share_one_http_client(monkeypatch):
     call(mcp_server, "find_data", {"accession": "ERZ290008"})
     call(mcp_server, "find_data", {"accession": "ERZ290009"})
     assert isinstance(seen[0], HttpClient) and seen[0] is seen[1]
+
+
+def test_unknown_read_filter_is_a_tool_error():
+    result = call(build_server(sources=[]), "find_data", {"kind": "reads", "taxonomy_id": 4932, "filters": {"platform": "ILLUMINA"}})
+    assert result.is_error
+    assert text_of(result).startswith("Unknown read filter: platform. Valid names: ")
 
 
 def test_unwritable_data_folder_gives_the_cli_text(server, tmp_path, monkeypatch):
