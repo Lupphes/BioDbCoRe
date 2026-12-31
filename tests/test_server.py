@@ -460,3 +460,13 @@ def test_blast_local_with_a_broken_file_is_a_readable_tool_error(tmp_path, monke
     result = call(build_server(sources=[]), "blast_local", {"sequence": PROTEINS["sp|P00330|ADH1_YEAST"], "database": "protein/test/proteins.fasta.gz"})
     assert result.is_error is True
     assert text_of(result).startswith("Cannot read proteins.fasta.gz: ")
+
+
+def test_blast_local_refuses_a_database_folder_that_is_a_link(tmp_path, monkeypatch):
+    _, target = blast_folder(tmp_path, monkeypatch)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    target.with_name(target.name + ".blastdb").symlink_to(elsewhere, target_is_directory=True)
+    result = call(build_server(sources=[]), "blast_local", {"sequence": "MSIPET", "database": "protein/test/proteins.fasta.gz"})
+    assert (result.is_error, text_of(result)) == (True, "proteins.fasta.gz.blastdb is a link. Remove it, and the next search builds the database again.")
+    assert list(elsewhere.iterdir()) == []

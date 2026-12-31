@@ -80,7 +80,11 @@ The BLAST tool SHALL reuse a database when the FASTA file has the same size and 
 
 #### Scenario: Stopped build
 - **WHEN** a search is killed while `makeblastdb` runs
-- **THEN** no `<file>.blastdb` folder is left, and the next search deletes the `<file>.blastdb.building-*` folder and builds again
+- **THEN** no new `<file>.blastdb` folder is trusted, and the next search deletes the `<file>.blastdb.building-*` folder and builds again
+
+#### Scenario: Folder that BioDbCoRe did not make
+- **WHEN** `<file>.blastdb` exists without a stamp file, or is a link
+- **THEN** the search fails with a message to move or remove it, and the folder is not changed
 
 #### Scenario: Two searches at once
 - **WHEN** two searches against the same new FASTA file start at the same time

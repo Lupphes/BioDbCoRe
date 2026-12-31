@@ -81,6 +81,8 @@ def search(query, database, max_hits=DEFAULT_MAX_HITS, evalue=DEFAULT_EVALUE):
         if shutil.which(name) is None:
             raise UsageError(INSTALL)
     folder = fasta.with_name(fasta.name + ".blastdb")
+    if folder.is_symlink():
+        raise BlastError(f"{folder.name} is a link. Remove it, and the next search builds the database again.")
     try:
         with FileLock(str(folder) + ".lock", timeout=LOCK_SECONDS):
             built = _ensure_database(fasta, folder, dbtype)
@@ -163,8 +165,9 @@ def _stamp(fasta, dbtype):
 
 
 def _ensure_database(fasta, folder, dbtype):
+    left_behind = re.compile(re.escape(folder.name) + r"\.building-[a-z0-9_]{8}")
     for left in fasta.parent.iterdir():
-        if left.name.startswith(folder.name + ".building-"):
+        if left_behind.fullmatch(left.name) and left.is_dir() and not left.is_symlink():
             shutil.rmtree(left, ignore_errors=True)
     stamp = _stamp(fasta, dbtype)
     try:
@@ -172,6 +175,8 @@ def _ensure_database(fasta, folder, dbtype):
             return False
     except (OSError, ValueError):
         pass
+    if folder.exists() and not (folder / "stamp.json").exists():
+        raise BlastError(f"{folder.name} was not made by BioDbCoRe. Move it away, and the next search builds the database.")
     log.info("Building the BLAST database of %s.", fasta.name)
     building = Path(tempfile.mkdtemp(prefix=folder.name + ".building-", dir=fasta.parent))
     try:

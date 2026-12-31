@@ -136,7 +136,7 @@ def test_stopped_build_leaves_nothing_that_is_trusted(proteins, monkeypatch):
 
 
 def test_left_build_folder_and_old_database_are_replaced(proteins, builds):
-    left = proteins.with_name("proteins.fasta.gz.blastdb.building-x1")
+    left = proteins.with_name("proteins.fasta.gz.blastdb.building-a1b2_c3d")
     left.mkdir()
     (left / "db.pin").write_text("half")
     old = proteins.with_name("proteins.fasta.gz.blastdb")
@@ -321,3 +321,21 @@ def test_letters_before_the_header_are_refused(proteins):
     with pytest.raises(UsageError) as error:
         blast.search("MSIPET\n>b\nMSIPET", proteins)
     assert str(error.value) == "The header line must be the first line of the query."
+
+
+def test_folders_that_blast_did_not_make_are_kept(proteins):
+    mine = proteins.with_name("proteins.fasta.gz.blastdb.building-backup")
+    mine.mkdir()
+    (mine / "notes.txt").write_text("keep")
+    assert blast.search(PROTEINS["sp|P00330|ADH1_YEAST"], proteins).built is True
+    assert (mine / "notes.txt").read_text() == "keep"
+
+
+def test_database_folder_without_a_stamp_is_not_replaced(proteins):
+    folder = proteins.with_name("proteins.fasta.gz.blastdb")
+    folder.mkdir()
+    (folder / "notes.txt").write_text("keep")
+    with pytest.raises(BioDbCoReError) as error:
+        blast.search(PROTEINS["sp|P00330|ADH1_YEAST"], proteins)
+    assert str(error.value) == "proteins.fasta.gz.blastdb was not made by BioDbCoRe. Move it away, and the next search builds the database."
+    assert (folder / "notes.txt").read_text() == "keep"

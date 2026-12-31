@@ -194,7 +194,7 @@ blastn: 600 letters against GCF_000146045.2_R64_genomic.fna.gz, 0 hits
 No hit with an e-value below 1e-05.
 ```
 
-The first search builds the BLAST database in `<file>.blastdb` beside the FASTA file. Later searches use it again, until the size or the modification time of the FASTA file changes. `<file>.blastdb.lock` lets one search at a time use the database; a second search waits up to 10 minutes. A build that stopped leaves a `<file>.blastdb.building-*` folder, which the next search deletes.
+The first search builds the BLAST database in `<file>.blastdb` beside the FASTA file. Later searches use it again, until the size or the modification time of the FASTA file changes. `<file>.blastdb.lock` lets one search at a time use the database; a second search waits up to 10 minutes. A build that stopped leaves a `<file>.blastdb.building-*` folder, which the next search deletes. BioDbCoRe does not replace or delete a `<file>.blastdb` folder that it did not make, or one that is a link.
 
 ## Use it from an AI client (MCP)
 
