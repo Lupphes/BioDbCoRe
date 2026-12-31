@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from biodbcore.errors import SourceError
@@ -143,3 +145,11 @@ def test_entry_without_protein_description_has_an_empty_title(server):
     server.add("/uniprotkb/search", row)
     (item,) = source(server).find(Query(accession="A0A0B1"), CLIENT, 10).items
     assert (item.title, item.details["reviewed"]) == ("", False)
+
+
+@pytest.mark.parametrize("field", ["organism", "sequence", "entryType"])
+def test_entry_with_an_empty_field_still_gives_the_item(server, field):
+    row = {"entryType": "UniProtKB reviewed (Swiss-Prot)", "primaryAccession": "P00330", field: None}
+    server.add("/uniprotkb/search", json.dumps({"results": [row]}))
+    (item,) = source(server).find(Query(accession="P00330"), CLIENT, 10).items
+    assert item.accession == "P00330" and item.details[{"organism": "organism", "sequence": "length", "entryType": "reviewed"}[field]] in (None, False)

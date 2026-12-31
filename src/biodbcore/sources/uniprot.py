@@ -33,11 +33,11 @@ class Uniprot:
         items, notes = [], []
         try:
             for row in answer["results"]:
-                if row["entryType"] == "Inactive":
+                if row.get("entryType") == "Inactive":
                     notes.append(_inactive(row))
                 else:
                     items.append(self._item(row))
-        except (KeyError, TypeError) as error:
+        except (KeyError, TypeError, AttributeError) as error:
             raise SourceError(f"UniProt gave an answer without {error} for {accession}.") from None
         return SourceAnswer(items, len(items), notes)
 
@@ -47,10 +47,10 @@ class Uniprot:
         name = description.get("recommendedName") or (description.get("submissionNames") or [{}])[0]
         details = {
             "entry_name": row.get("uniProtkbId"),
-            "organism": row.get("organism", {}).get("scientificName"),
-            "taxonomy_id": row.get("organism", {}).get("taxonId"),
-            "length": row.get("sequence", {}).get("length"),
-            "reviewed": row.get("entryType", "").startswith("UniProtKB reviewed"),
+            "organism": (row.get("organism") or {}).get("scientificName"),
+            "taxonomy_id": (row.get("organism") or {}).get("taxonId"),
+            "length": (row.get("sequence") or {}).get("length"),
+            "reviewed": (row.get("entryType") or "").startswith("UniProtKB reviewed"),
         }
         remote = RemoteFile(f"{self.rest}/{accession}.fasta?compressed=true", f"{accession}.fasta.gz", None, None, "fasta.gz")
         return Item(self.name, accession, self.kind, name.get("fullName", {}).get("value", ""), (remote,), details=details)

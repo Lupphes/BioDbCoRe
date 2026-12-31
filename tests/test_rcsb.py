@@ -124,6 +124,10 @@ def test_rows_stay_within_the_rcsb_maximum(server):
         ("/graphql", '{"data":{"entries":[{"struct":{}}]}}', "RCSB gave an answer without 'rcsb_id' for 7NTM, 7KCB, 5ENV, 4W6Z."),
         ("/graphql", "[]", "RCSB gave an unexpected answer for 7NTM, 7KCB, 5ENV, 4W6Z."),
         ("/search", '{"total_count":null,"result_set":[]}', "RCSB gave an unexpected answer for P00330."),
+        ("/search", '{"total_count":1,"result_set":[{"identifier":null}]}', "RCSB gave an unexpected answer for P00330."),
+        ("/search", '{"total_count":1,"result_set":[{"identifier":"../4W6Z"}]}', "RCSB gave an unexpected answer for P00330."),
+        ("/graphql", '{"errors":[null]}', "RCSB refused the query."),
+        ("/graphql", '{"errors":"busy"}', "RCSB gave an unexpected answer for 7NTM, 7KCB, 5ENV, 4W6Z."),
     ],
 )
 def test_unexpected_answer_is_a_source_error(server, path, body, message):

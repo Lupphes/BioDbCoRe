@@ -64,7 +64,7 @@ class Rcsb:
             ids, total = [row["identifier"] for row in answer["result_set"]], answer["total_count"]
         except (KeyError, TypeError) as error:
             raise SourceError(f"RCSB gave an answer without {error} for {accession}.") from None
-        if not isinstance(total, int):
+        if not isinstance(total, int) or not all(isinstance(i, str) and matches(PDB, i) for i in ids):
             raise SourceError(f"RCSB gave an unexpected answer for {accession}.")
         return ids, total
 
@@ -75,10 +75,12 @@ class Rcsb:
             raise SourceError(f"RCSB answered HTTP {response.status_code} for {', '.join(ids)}.")
         names = ", ".join(ids)
         answer = json_body(response, "RCSB", names)
-        if not isinstance(answer, dict):
+        errors = answer.get("errors") if isinstance(answer, dict) else None
+        if not isinstance(answer, dict) or not isinstance(errors, (list, type(None))):
             raise SourceError(f"RCSB gave an unexpected answer for {names}.")
-        if answer.get("errors"):
-            raise SourceError("RCSB refused the query: " + "; ".join(e.get("message", "") for e in answer["errors"]))
+        if errors:
+            messages = [e["message"] for e in errors if isinstance(e, dict) and isinstance(e.get("message"), str)]
+            raise SourceError("RCSB refused the query" + (": " + "; ".join(messages) if messages else "."))
         try:
             found = {entry["rcsb_id"]: entry for entry in answer["data"]["entries"] or []}
             return [self._item(found[i]) for i in ids if i in found]
