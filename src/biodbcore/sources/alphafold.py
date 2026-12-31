@@ -45,7 +45,7 @@ class Alphafold:
         url = entry["cifUrl"]
         model = f"{entry['entryId']}-model_v{version}.cif"
         address = _address(url)
-        if not (address and address.scheme in ("https", "http") and not address.query and not address.fragment and address.path.endswith(f"/{model}")):
+        if not (address and address.scheme in ("https", "http") and address.netloc and not address.query and not address.fragment and address.path.endswith(f"/{model}")):
             raise SourceError(f"AlphaFold gave the file address {url!r}, which is not the model file of {entry['entryId']}.")
         remote = RemoteFile(url, f"{model}.gz", None, None, "cif.gz", "gzip")
         details = {
