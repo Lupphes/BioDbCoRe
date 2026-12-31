@@ -79,7 +79,7 @@ A search without a hit below the e-value limit SHALL return zero hits and no err
 - **THEN** the answer has zero hits and the CLI exits 0
 
 ### Requirement: Database reuse
-The BLAST tool SHALL reuse a database when the FASTA file has the same size and modification time, and SHALL build it again otherwise. It SHALL read the sequence type of the FASTA file inside the database lock, together with the stamp. A finished database SHALL hold only the stamp and the `db.*` files of BLAST+; the building mark SHALL be removed before the database moves into place. Before a rebuild removes `<file>.blastdb`, the tool SHALL refuse when that folder holds anything else.
+The BLAST tool SHALL reuse a database when the FASTA file has the same size and modification time, and SHALL build it again otherwise. It SHALL read the sequence type of the FASTA file inside the database lock, together with the stamp. A finished database SHALL hold only the stamp and the `db.*` files of BLAST+; the building mark SHALL be removed before the database moves into place. Before a rebuild removes `<file>.blastdb`, the tool SHALL refuse when that folder holds anything else, apart from a `.DS_Store` file that macOS Finder makes.
 
 #### Scenario: Second search
 - **WHEN** the user runs two searches against the same unchanged FASTA file

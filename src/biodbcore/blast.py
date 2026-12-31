@@ -256,7 +256,7 @@ def _ensure_database(fasta, folder, dbtype, time_limit=None):
 
 def _only_ours(folder):
     return all(
-        entry.is_file(follow_symlinks=False) and (entry.name == "stamp.json" or entry.name.startswith("db."))
+        entry.is_file(follow_symlinks=False) and (entry.name in ("stamp.json", ".DS_Store") or entry.name.startswith("db."))
         for entry in os.scandir(folder)
     )
 

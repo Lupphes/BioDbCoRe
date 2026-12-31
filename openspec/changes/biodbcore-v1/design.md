@@ -192,7 +192,7 @@ CLI options use underscores, like the 0.1.3 options.
 |---|---|---|---|
 | Data file download | Skipped when the record matches and an MD5 confirms the file. | `.part` stays. The next call resumes it when the source gives an MD5, and starts again otherwise. | File lock on `.part`. The second fails at once. |
 | Source record | Rewritten. The latest wins. | Written to a temporary file, then renamed. A file without a record is checked again on the next call. | Covered by the data file lock. |
-| BLAST database | Reused when the FASTA size and modification time match. The stamp file in the database folder holds both and the database type. | Built in `<file>.blastdb.building-*`, the stamp written last and the building mark removed, then renamed to `<file>.blastdb`. A rebuild refuses a `<file>.blastdb` that holds more than the stamp and the `db.*` files. A left building folder is removed on the next call. | Lock `<file>.blastdb.lock` around the build and the search. The second waits up to 10 minutes. |
+| BLAST database | Reused when the FASTA size and modification time match. The stamp file in the database folder holds both and the database type. | Built in `<file>.blastdb.building-*`, the stamp written last and the building mark removed, then renamed to `<file>.blastdb`. A rebuild refuses a `<file>.blastdb` that holds more than the stamp, the `db.*` files and a Finder `.DS_Store`. A left building folder is removed on the next call. | Lock `<file>.blastdb.lock` around the build and the search. The second waits up to 10 minutes. |
 | HTTP GET to a source | Same answer or newer data. No state on the source side. | Nothing to clean up. | Rate limit per host is per process. Two processes can each use the full rate. |
 
 ## Dependencies and milestones

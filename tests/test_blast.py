@@ -539,3 +539,13 @@ def test_a_rebuild_keeps_a_database_folder_with_files_that_are_not_ours(proteins
         blast.search(query, proteins)
     assert str(error.value) == "proteins.fasta.gz.blastdb holds files that BioDbCoRe did not make. Move them away, and the next search builds the database again."
     assert (folder / "x.vcf").read_text() == "keep"
+
+
+def test_a_rebuild_removes_a_finder_file_from_the_database_folder(proteins):
+    query = PROTEINS["sp|P00330|ADH1_YEAST"]
+    blast.search(query, proteins)
+    folder = proteins.with_name("proteins.fasta.gz.blastdb")
+    (folder / ".DS_Store").write_bytes(b"\0")
+    proteins.write_bytes(gzip.compress(f">sp|Q99999|NEW_TEST New protein\n{query}\n".encode()))
+    assert blast.search(query, proteins).built is True
+    assert not (folder / ".DS_Store").exists()
