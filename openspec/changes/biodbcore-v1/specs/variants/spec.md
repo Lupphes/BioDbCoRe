@@ -14,7 +14,7 @@ The variants source SHALL search ENA analyses of type `SEQUENCE_VARIATION` under
 - **THEN** the answer holds VCF items from ENA analyses of *Saccharomyces cerevisiae*
 
 #### Scenario: Too many analyses
-- **WHEN** more than 100,000 analyses match
+- **WHEN** more than 100,000 analyses match a taxon or a study accession
 - **THEN** the search stops before it reads the rows and asks for a narrower taxon, exit 2
 
 #### Scenario: No VCF

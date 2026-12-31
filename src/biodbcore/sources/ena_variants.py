@@ -35,17 +35,17 @@ class EnaVariants:
         refuse_unless_accepted(self, query.accession)
         if query.accession and query.accession.startswith("ERZ"):
             text = f'analysis_accession="{query.accession}"'
-        elif query.accession:
+            return self._answer(search(client, self.portal, "analysis", text, FIELDS), limit)
+        if query.accession:
             text = f'study_accession="{query.accession}" AND {VARIATION}'
         else:
             text = f"tax_tree({query.organism.taxonomy_id}) AND {VARIATION}"
-            expected = count(client, self.portal, "analysis", text)
-            if expected == 0:
-                return SourceAnswer([], 0)
-            if expected > MAX_ANALYSES:
-                raise UsageError(f"{expected:,} variant analyses match. The limit is {MAX_ANALYSES:,}. Give a narrower taxon or a study accession.")
-            return self._answer(search_counted(client, self.portal, "analysis", text, FIELDS, expected), limit)
-        return self._answer(search(client, self.portal, "analysis", text, FIELDS), limit)
+        expected = count(client, self.portal, "analysis", text)
+        if expected == 0:
+            return SourceAnswer([], 0)
+        if expected > MAX_ANALYSES:
+            raise UsageError(f"{expected:,} variant analyses match. The limit is {MAX_ANALYSES:,}. Give a narrower taxon or a study accession.")
+        return self._answer(search_counted(client, self.portal, "analysis", text, FIELDS, expected), limit)
 
     def _answer(self, rows, limit):
         items, notes = [], []
