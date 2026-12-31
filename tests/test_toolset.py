@@ -55,3 +55,13 @@ def test_fetch_data_cuts_the_lines_of_a_fetch_error(tmp_path, monkeypatch):
     with pytest.raises(FetchError) as error:
         toolset.fetch_data("g:X1", client=CLIENT, sources=[long_source()])
     assert [len(line) for line in str(error.value).splitlines()] == [200, 200]
+
+
+def test_blast_local_refuses_a_query_that_is_not_a_regular_file(tmp_path, monkeypatch):
+    import os
+
+    monkeypatch.setenv("BIODBCORE_DATA_DIR", str(tmp_path))
+    os.mkfifo(tmp_path / "pipe.fa")
+    (tmp_path / "db.fa").write_text(">a\nMSIP\n")
+    with pytest.raises(UsageError, match=r"^The query pipe\.fa is not a regular file\.$"):
+        toolset.blast_local(query="pipe.fa", database="db.fa")

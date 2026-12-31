@@ -46,7 +46,7 @@ The server SHALL write data files, records and BLAST databases only below the da
 - **THEN** the search runs and the result names the database relative to the data folder
 
 ### Requirement: BLAST query from a file
-`blast_local` SHALL take the query as exactly one of `query`, a FASTA file with one sequence below the data folder (plain or gzip, with the path rules of `database`), and `sequence`, letters that the user gave. The tool and argument descriptions SHALL tell the model to fetch a known accession and pass its path as `query`, and never to write a sequence from memory. The result SHALL name the query file relative to the data folder (or `sequence`), the first word of its FASTA header, and the number of letters.
+`blast_local` SHALL take the query as exactly one of `query`, a regular FASTA file with one sequence below the data folder (plain or gzip, with the path rules of `database`; a pipe or a folder is refused, while the CLI also reads a pipe), and `sequence`, letters that the user gave. The tool and argument descriptions SHALL tell the model to fetch a known accession and pass its path as `query`, and never to write a sequence from memory. The result SHALL name the query file relative to the data folder (or `sequence`), the first word of its FASTA header, and the number of letters.
 
 #### Scenario: Query from fetch_data
 - **WHEN** a client calls `fetch_data` for `uniprot:P00330` and then `blast_local` with the returned path as `query` and the reviewed yeast proteins as database

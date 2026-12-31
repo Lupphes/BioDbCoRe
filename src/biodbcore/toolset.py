@@ -92,6 +92,8 @@ def blast_local(sequence=None, database=None, max_hits=None, evalue=None, query=
     folder = core.data_folder().resolve()
     if query:
         query_file = core.data_folder(subfolder=query)
+        if query_file.exists() and not query_file.is_file():
+            raise UsageError(f"The query {query} is not a regular file.")
         sequence = blast.read_query(query_file, query)
     fasta = core.data_folder(subfolder=database)
     result = blast.search(

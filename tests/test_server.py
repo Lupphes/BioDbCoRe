@@ -492,7 +492,7 @@ def test_blast_local_reads_the_query_from_a_file(tmp_path, monkeypatch, packed):
         ({"query": "/etc/passwd"}, "Refused: /etc/passwd is a path outside the data folder."),
         ({"query": "link.fa"}, "Refused: link.fa is a path outside the data folder."),
         ({"query": "-remote"}, "No such query file: -remote."),
-        ({"query": "protein"}, "Cannot read protein: Is a directory."),
+        ({"query": "protein"}, "The query protein is not a regular file."),
         ({"query": "protein/test/proteins.fasta.gz"}, "The query must be one sequence. It has 6."),
         ({"query": "protein/P00330/P00330.fasta.gz", "sequence": "MSIPET"}, "Give exactly one of query (a FASTA file below the data folder) and sequence."),
         ({}, "Give exactly one of query (a FASTA file below the data folder) and sequence."),
