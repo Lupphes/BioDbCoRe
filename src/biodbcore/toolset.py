@@ -17,7 +17,11 @@ ARGUMENTS = {
     "kind": "genome, reads, variants, protein or structure. Needed with organism or taxonomy_id. Structures are found by accession only.",
     "organism": "Scientific name, for example Saccharomyces cerevisiae",
     "taxonomy_id": "NCBI taxonomy id",
-    "accession": "GCF_, GCA_, SRR, ERR, DRR, ERZ or PRJEB accession, UniProt accession such as P00330, AlphaFold id such as AF-P00330-F1, or PDB id such as 4W6Z",
+    "accession": (
+        "GCF_, GCA_, SRR, ERR, DRR, ERZ, PRJEB, PRJNA or PRJDB accession, UniProt accession such as P00330, "
+        "reviewed-<taxonomy id> for all reviewed proteins of a taxon, AlphaFold id such as AF-P00330-F1, "
+        "or PDB id such as 4W6Z. Accessions are upper case"
+    ),
     "filters": (
         "Read filters, only for kind reads with organism or taxonomy_id: include_subtaxa (true or false), "
         "instrument_platform (text, for example ILLUMINA), library_strategy (text, for example WGS), "

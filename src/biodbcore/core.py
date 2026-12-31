@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import registry
-from .accessions import route
+from .accessions import unknown
 from .download import format_bytes
 from .errors import SizeLimitError, SourceError, UsageError
 from .http import Client, address_allowed
@@ -134,6 +134,8 @@ def _check_read_filters(filters):
         types, wanted = READ_FILTERS[name]
         if isinstance(value, bool) != (types == (bool,)) or not isinstance(value, types):
             raise UsageError(f"The read filter {name} must be {wanted}, not {json.dumps(value)}.")
+        if isinstance(value, str) and not value.strip():
+            raise UsageError(f"The read filter {name} is empty.")
 
 
 def _find_accession(accession, kind, available, client, max_results):
@@ -143,7 +145,7 @@ def _find_accession(accession, kind, available, client, max_results):
         key=lambda s: (order.index(s.kind) if s.kind in order else len(order), s.name),
     )
     if not accepting:
-        route(accession, [])
+        raise unknown(accession, available)
     asked = accepting if kind is None else [s for s in accepting if s.kind == str(kind)]
     if not asked:
         kinds = " or ".join(dict.fromkeys(str(s.kind) for s in accepting))

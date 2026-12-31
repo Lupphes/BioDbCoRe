@@ -347,7 +347,7 @@ def test_fetch_data_for_protein_and_structure_names_the_check(server, tmp_path, 
         ),
         (
             {"kind": "structure", "taxonomy_id": 562},
-            "Structures are found by UniProt accession or PDB id, not by organism. Find the proteins of the organism first.",
+            "Structures are found by UniProt accession or PDB id, not by organism. BioDbCoRe does not map gene or protein names to UniProt accessions: give the accession, for example P00330.",
         ),
     ],
 )

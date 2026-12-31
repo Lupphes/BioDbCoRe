@@ -535,3 +535,23 @@ def test_a_link_the_user_made_inside_the_data_folder_stays_allowed(server, tmp_p
     source = Stub("g", Kind.GENOME, [item("g", "X1", files=[RemoteFile(url, "X1.fa.gz", len(BODY), MD5, "fa.gz")])])
     core.fetch("g:X1", outdir=data, client=CLIENT, sources=[source])
     assert (elsewhere / "X1" / "X1.fa.gz").read_bytes() == BODY
+
+
+@pytest.mark.parametrize("value", ["", "  "])
+def test_an_empty_read_filter_is_refused(value):
+    with pytest.raises(UsageError, match="The read filter instrument_platform is empty."):
+        core.find(kind="reads", taxonomy_id=4932, filters={"instrument_platform": value}, sources=[])
+
+
+def test_unknown_item_keeps_the_note_of_the_source():
+    class Merged(Stub):
+        def find(self, query, client, limit):
+            return SourceAnswer([], 0, ["Q15086 is merged into P04637. Use P04637."])
+
+    with pytest.raises(UsageError, match=r"^Unknown item: uniprot:Q15086\. Q15086 is merged into P04637\. Use P04637\.$"):
+        core.resolve_item("uniprot:Q15086", [Merged("uniprot", Kind.PROTEIN, prefix="Q")], CLIENT)
+
+
+def test_lower_case_accession_names_the_upper_case_form():
+    with pytest.raises(UsageError, match="Accessions are upper case: X1."):
+        find(Stub("g", Kind.GENOME), accession="x1")

@@ -9,7 +9,10 @@ PROTEIN = r"[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9](?:[A-Z][A-Z0-9]{2}[0-9]){1,
 REVIEWED = r"reviewed-[1-9]\d*"
 PDB = r"[1-9][A-Z0-9]{3}"
 ALPHAFOLD = rf"AF-(?:{PROTEIN})(?:-[1-9]\d*)?-F[1-9]\d*"
-STRUCTURE_BY_ORGANISM = "Structures are found by UniProt accession or PDB id, not by organism. Find the proteins of the organism first."
+STRUCTURE_BY_ORGANISM = (
+    "Structures are found by UniProt accession or PDB id, not by organism. "
+    "BioDbCoRe does not map gene or protein names to UniProt accessions: give the accession, for example P00330."
+)
 
 
 def matches(pattern, accession):
@@ -21,8 +24,8 @@ def refuse_unless_accepted(source, accession):
         raise UsageError(f"{accession!r} is not an accession of {source.name}.")
 
 
-def route(accession, sources):
-    for source in sources:
-        if source.accepts(accession):
-            return source
-    raise UsageError(f"Unknown accession: {accession}. No installed source accepts it.")
+def unknown(accession, sources):
+    hint = ""
+    if accession != accession.upper() and any(source.accepts(accession.upper()) for source in sources):
+        hint = f" Accessions are upper case: {accession.upper()}."
+    return UsageError(f"Unknown accession: {accession}. No installed source accepts it.{hint}")

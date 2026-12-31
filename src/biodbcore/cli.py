@@ -103,7 +103,7 @@ def _refuse_unquoted_organism(argv):
             break
         words.append(token)
         end += 1
-    if len(words) < 2:
+    if len(words) < 2 or " " in words[0]:
         return
     rest = argv[:index] + argv[end:]
     command = " ".join(["biodbcore", *rest, "--organism", f'"{" ".join(words)}"'])

@@ -368,7 +368,7 @@ ToolUniverse tools (model input): `BioDbCoRe_find_data`, `BioDbCoRe_fetch_data`,
       "kind": {"type": ["string", "null"], "description": "genome, reads, variants, protein or structure. Needed with organism or taxonomy_id. Structures are found by accession only."},
       "organism": {"type": ["string", "null"], "description": "Scientific name, for example Saccharomyces cerevisiae"},
       "taxonomy_id": {"type": ["integer", "null"], "description": "NCBI taxonomy id"},
-      "accession": {"type": ["string", "null"], "description": "GCF_, GCA_, SRR, ERR, DRR, ERZ or PRJEB accession, UniProt accession such as P00330, AlphaFold id such as AF-P00330-F1, or PDB id such as 4W6Z"},
+      "accession": {"type": ["string", "null"], "description": "GCF_, GCA_, SRR, ERR, DRR, ERZ, PRJEB, PRJNA or PRJDB accession, UniProt accession such as P00330, reviewed-<taxonomy id> for all reviewed proteins of a taxon, AlphaFold id such as AF-P00330-F1, or PDB id such as 4W6Z. Accessions are upper case"},
       "filters": {"type": ["object", "null"], "description": "Read filters, only for kind reads with organism or taxonomy_id: include_subtaxa (true or false), instrument_platform (text, for example ILLUMINA), library_strategy (text, for example WGS), minimum_coverage and maximum_coverage (numbers, need genome_size_ungapped), genome_size_ungapped (whole number of bases). Other names are refused."},
       "max_results": {"type": ["integer", "null"], "description": "Most items to return, 1 to 100, default 10"}
     },
@@ -400,7 +400,7 @@ A result is `{"status": "success", "data": {"items": [...], "total": 1}}` or `{"
 - ⚠️ AlphaFold `x-goog-hash` as a file MD5: not compared, so version 1 does not use it.
 - ⚠️ A UniProt stream that stops early but ends as valid gzip: the gzip test passes. The live test compares the number of sequences with the UniProt count for one organism only.
 - ⚠️ More than 1,000 RCSB entries for one UniProt accession: `find` lists the newest 1,000 and gives the full total.
-- ⚠️ A PDB id in lower case: refused as an unknown accession. Only upper case is accepted.
+- A PDB id in lower case: refused as an unknown accession, with the upper-case form as a hint. Only upper case is accepted.
 - ⚠️ The FTP file name pattern `<accession>_<name>_genomic.fna.gz` for every assembly: checked for GCF_000146045.2 only.
 - ⚠️ Claude Code and Claude Desktop as MCP clients: not run. The official MCP Python SDK client ran over stdio.
 - 💡 Windows: no POSIX-only call is planned, but nothing runs on Windows.

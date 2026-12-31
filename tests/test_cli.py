@@ -332,7 +332,7 @@ def test_structures_by_organism_are_refused(run, server):
     serve_proteins(server)
     code, out, err = run("find", "--kind", "structure", "--taxonomy_id", "4932")
     assert (code, out) == (2, "")
-    assert err == "Structures are found by UniProt accession or PDB id, not by organism. Find the proteins of the organism first.\n"
+    assert err == "Structures are found by UniProt accession or PDB id, not by organism. BioDbCoRe does not map gene or protein names to UniProt accessions: give the accession, for example P00330.\n"
 
 
 @pytest.mark.parametrize(
@@ -387,6 +387,11 @@ def test_strain_number_stays_in_the_organism_name(run, server):
     code, out, err = run("find", "--kind", "genome", "--organism", "Synechocystis", "sp.", "PCC", "6803")
     assert (code, out) == (2, "")
     assert err == 'The organism name has a space. Put it in quotes:\n  biodbcore find --kind genome --organism "Synechocystis sp. PCC 6803"\n'
+
+
+def test_a_word_after_a_quoted_organism_name_is_not_called_a_space(run, server):
+    code, out, err = run("find", "--kind", "genome", "--organism", "Saccharomyces cerevisiae", "XYZ123")
+    assert "Put it in quotes" not in err
 
 
 def blast_files(tmp_path):

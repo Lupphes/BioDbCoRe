@@ -1,6 +1,5 @@
 import pytest
 
-from biodbcore.accessions import route
 from biodbcore.errors import BioDbCoReError, UsageError
 from biodbcore.http import Client
 from biodbcore.model import Kind
@@ -52,20 +51,12 @@ class Stub:
         return re.fullmatch(self.pattern, accession) is not None
 
 
-def test_route_by_pattern():
+def test_unknown_accession_names_the_upper_case_form_when_a_source_accepts_it():
     from biodbcore import accessions
 
-    sources = [
-        Stub("ncbi-genomes", Kind.GENOME, accessions.GENOME),
-        Stub("ena-reads", Kind.READS, accessions.RUN),
-        Stub("ena-variants", Kind.VARIANTS, accessions.VARIANTS),
-    ]
-    assert route("GCF_000146045.2", sources).name == "ncbi-genomes"
-    assert route("SRR9330836", sources).name == "ena-reads"
-    assert route("ERZ290008", sources).name == "ena-variants"
-    assert route("PRJEB13488", sources).name == "ena-variants"
-    with pytest.raises(UsageError, match="Unknown accession: XYZ1"):
-        route("XYZ1", sources)
+    sources = [Stub("rcsb", Kind.STRUCTURE, accessions.PDB), Stub("ena-reads", Kind.READS, accessions.RUN)]
+    assert str(accessions.unknown("4w6z", sources)) == "Unknown accession: 4w6z. No installed source accepts it. Accessions are upper case: 4W6Z."
+    assert str(accessions.unknown("XYZ1", sources)) == "Unknown accession: XYZ1. No installed source accepts it."
 
 
 def test_html_instead_of_json_is_a_source_error(server):
