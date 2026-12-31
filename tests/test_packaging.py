@@ -23,3 +23,4 @@ def test_docker_image_runs_biodbcore():
     dockerfile = (ROOT / "Dockerfile").read_text()
     assert 'ENTRYPOINT ["biodbcore"]' in dockerfile
     assert dockerfile.startswith("FROM python:3.12-slim")
+    assert "apt-get install -y --no-install-recommends ncbi-blast+" in dockerfile
