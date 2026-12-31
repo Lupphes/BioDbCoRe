@@ -284,3 +284,15 @@ def test_many_runs_without_details_give_a_bounded_number_of_notes(server):
     assert answer.notes == [f"SRR{n:07d} is left out: ENA gave no details for it." for n in range(60, 50, -1)] + [
         "50 more runs are left out for one of the reasons above."
     ]
+
+
+def test_runs_below_the_last_result_give_no_notes(server):
+    table = [
+        {"run_accession": f"SRR{n}", "library_strategy": "WGS", "instrument_platform": "ILLUMINA", "base_count": str(n)}
+        for n in (1, 2, 3)
+    ]
+    serve(server, tsv(table))
+    _without_files(server, {"SRR1", "SRR2"})
+    answer = find(server, limit=1)
+    assert [i.accession for i in answer.items] == ["SRR3"]
+    assert answer.notes == []

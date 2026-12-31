@@ -83,6 +83,8 @@ class EnaReads:
             wanted = " OR ".join(f'run_accession="{accession}"' for accession in batch)
             rows = {row["run_accession"]: row for row in search(client, self.portal, "read_run", wanted, FIELDS)}
             for accession in batch:
+                if len(items) == limit:
+                    break
                 try:
                     if accession not in rows:
                         raise SourceError("ENA gave no details for it.")
@@ -92,7 +94,7 @@ class EnaReads:
                     continue
                 if not item.files:
                     without.append(item)
-                elif len(items) < limit:
+                else:
                     items.append(item)
         if len(notes) > MAX_NOTES:
             notes = notes[:MAX_NOTES] + [f"{len(notes) - MAX_NOTES:,} more runs are left out for one of the reasons above."]
