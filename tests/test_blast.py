@@ -208,8 +208,9 @@ def test_fasta_query_with_a_header_is_accepted(proteins):
         ({"max_hits": 0}, "max_hits must be a whole number from 1 to 100."),
         ({"max_hits": 101}, "max_hits must be a whole number from 1 to 100."),
         ({"max_hits": "5 -remote"}, "max_hits must be a whole number from 1 to 100."),
-        ({"evalue": 0}, "evalue must be a number above 0, for example 1e-5."),
-        ({"evalue": "1e-5 -remote"}, "evalue must be a number above 0, for example 1e-5."),
+        ({"evalue": 0}, "evalue must be a number above 0 and at most 1000, for example 1e-5."),
+        ({"evalue": "1e-5 -remote"}, "evalue must be a number above 0 and at most 1000, for example 1e-5."),
+        ({"evalue": 1001}, "evalue must be a number above 0 and at most 1000, for example 1e-5."),
     ],
 )
 def test_bad_limits_are_refused(proteins, arguments, message):
@@ -374,7 +375,7 @@ def test_long_subject_id_is_cut(tmp_path):
 def test_huge_evalue_and_long_file_name_are_refused(proteins, tmp_path):
     with pytest.raises(UsageError) as error:
         blast.search("MSIPETQKGV", proteins, evalue=10**400)
-    assert str(error.value) == "evalue must be a number above 0, for example 1e-5."
+    assert str(error.value) == "evalue must be a number above 0 and at most 1000, for example 1e-5."
     with pytest.raises(UsageError) as error:
         blast.search("MSIPETQKGV", tmp_path / ("x" * 300))
     assert str(error.value) == f"No such FASTA file: {'x' * 300}."
@@ -439,3 +440,60 @@ def test_fasta_with_old_mac_line_ends_is_protein(tmp_path):
     fasta = tmp_path / "mac.fasta"
     fasta.write_bytes((DATA / "proteins.fasta").read_bytes().replace(b"\n", b"\r"))
     assert blast._database_type(fasta) == "prot"
+
+
+def test_every_blast_process_has_the_usage_report_off(proteins, monkeypatch):
+    seen = []
+    popen, run = subprocess.Popen, subprocess.run
+
+    def watched_popen(command, **kwargs):
+        seen.append((command[0], kwargs.get("env", {}).get("BLAST_USAGE_REPORT")))
+        return popen(command, **kwargs)
+
+    def watched_run(command, **kwargs):
+        seen.append((command[0], kwargs.get("env", {}).get("BLAST_USAGE_REPORT")))
+        return run(command, **kwargs)
+
+    monkeypatch.setattr(blast.subprocess, "Popen", watched_popen)
+    monkeypatch.setattr(blast.subprocess, "run", watched_run)
+    blast.search(PROTEINS["sp|P00330|ADH1_YEAST"], proteins)
+    assert ({name for name, _ in seen}, {value for _, value in seen}) == ({"makeblastdb", "blastp"}, {"false"})
+
+
+def test_a_search_past_the_time_limit_stops(proteins, monkeypatch, tmp_path):
+    blast.search(PROTEINS["sp|P00330|ADH1_YEAST"], proteins)
+    slow = tmp_path / "bin" / "blastp"
+    slow.parent.mkdir()
+    slow.write_text("#!/bin/sh\nsleep 30\n")
+    slow.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{slow.parent}{os.pathsep}{os.environ['PATH']}")
+    with pytest.raises(blast.BlastError, match=r"^blastp stopped after 1 seconds. The user can raise the time limit with the setting BIODBCORE_BLAST_TIMEOUT.$"):
+        blast.search(PROTEINS["sp|P00330|ADH1_YEAST"], proteins, time_limit=1)
+
+
+def test_a_build_past_the_time_limit_stops_and_leaves_no_database(proteins, monkeypatch):
+    monkeypatch.setattr(blast, "_build_command", lambda fasta, dbtype, out: [sys.executable, "-c", "import time; time.sleep(30)"])
+    with pytest.raises(blast.BlastError, match=r"^makeblastdb stopped after 1 seconds"):
+        blast.search(PROTEINS["sp|P00330|ADH1_YEAST"], proteins, time_limit=1)
+    assert sorted(p.name for p in proteins.parent.iterdir()) == ["proteins.fasta.gz", "proteins.fasta.gz.blastdb.lock"]
+
+
+@pytest.mark.parametrize("value", ["0", "ten", "-5"])
+def test_a_bad_time_limit_setting_is_refused(monkeypatch, value):
+    monkeypatch.setenv("BIODBCORE_BLAST_TIMEOUT", value)
+    with pytest.raises(UsageError, match="BIODBCORE_BLAST_TIMEOUT must be a whole number of seconds"):
+        blast.time_limit()
+
+
+def test_the_time_limit_setting_has_a_default(monkeypatch):
+    monkeypatch.delenv("BIODBCORE_BLAST_TIMEOUT", raising=False)
+    assert blast.time_limit() == 600
+
+
+def test_rows_are_split_only_at_line_feeds(proteins, monkeypatch):
+    blast.search(PROTEINS["sp|P00330|ADH1_YEAST"], proteins)
+    row = "s1\t100.0\t10\t0\t0\t1\t10\t1\t10\t1e-10\t50.0\ts1 title with \u0085 inside"
+    answer = subprocess.CompletedProcess([], 0, stdout=f"{row}\n\n", stderr="")
+    monkeypatch.setattr(blast.subprocess, "run", lambda *args, **kwargs: answer)
+    hits = blast.search(PROTEINS["sp|P00330|ADH1_YEAST"], proteins).hits
+    assert [hit.title for hit in hits] == ["s1 title with \u0085 inside"]

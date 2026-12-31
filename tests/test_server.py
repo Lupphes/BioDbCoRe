@@ -444,6 +444,17 @@ def test_blast_local_refuses_bad_arguments(tmp_path, monkeypatch, arguments, mes
     assert (result.is_error, text_of(result)) == (True, message)
 
 
+def test_blast_local_has_the_time_limit_of_the_setting(tmp_path, monkeypatch):
+    from biodbcore import blast
+
+    blast_folder(tmp_path, monkeypatch)
+    limits = []
+    monkeypatch.setattr(blast, "_run_search", lambda *args: limits.append(args[-1]) or [])
+    monkeypatch.setenv("BIODBCORE_BLAST_TIMEOUT", "42")
+    result = call(build_server(sources=[]), "blast_local", {"database": "protein/test/proteins.fasta.gz", "sequence": "MSIPETQKGV"})
+    assert (result.is_error, limits) == (False, [42])
+
+
 def write_query(folder, name="protein/P00330/P00330.fasta.gz", packed=True):
     from test_blast import PROTEINS
 

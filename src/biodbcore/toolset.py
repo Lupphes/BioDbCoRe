@@ -97,6 +97,7 @@ def blast_local(sequence=None, database=None, max_hits=None, evalue=None, query=
         fasta,
         max_hits=blast.DEFAULT_MAX_HITS if max_hits is None else max_hits,
         evalue=blast.DEFAULT_EVALUE if evalue is None else evalue,
+        time_limit=blast.time_limit(),
     )
     data = result.to_dict()
     data["database"] = str(Path(fasta).relative_to(folder))

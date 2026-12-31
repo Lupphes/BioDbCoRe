@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import zlib
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
@@ -23,6 +24,9 @@ MAX_QUERY_BYTES = 1_000_000
 MAX_HITS = 100
 DEFAULT_MAX_HITS = 10
 DEFAULT_EVALUE = 1e-5
+MAX_EVALUE = 1000
+DEFAULT_TIME_LIMIT = 600
+TIME_LIMIT_SETTING = "BIODBCORE_BLAST_TIMEOUT"
 LOCK_SECONDS = 600
 TYPE_SAMPLE = 100_000
 DNA_LETTERS = set("ACGTUN")
@@ -81,7 +85,7 @@ class BlastLocal:
     )
 
 
-def search(query, database, max_hits=DEFAULT_MAX_HITS, evalue=DEFAULT_EVALUE):
+def search(query, database, max_hits=DEFAULT_MAX_HITS, evalue=DEFAULT_EVALUE, time_limit=None):
     letters, query_id = _query_letters(query)
     max_hits = _max_hits(max_hits)
     evalue = _evalue(evalue)
@@ -96,8 +100,8 @@ def search(query, database, max_hits=DEFAULT_MAX_HITS, evalue=DEFAULT_EVALUE):
         if folder.is_symlink():
             raise BlastError(f"{folder.name} is a link. Remove it, and the next search builds the database again.")
         with FileLock(str(folder) + ".lock", timeout=LOCK_SECONDS):
-            built = _ensure_database(fasta, folder, dbtype)
-            hits = _run_search(program, folder / "db", letters, max_hits, evalue, dbtype)
+            built = _ensure_database(fasta, folder, dbtype, time_limit)
+            hits = _run_search(program, folder / "db", letters, max_hits, evalue, dbtype, time_limit)
     except Timeout:
         raise BlastError(f"The BLAST database of {fasta.name} is still in use after {LOCK_SECONDS // 60} minutes. Try again later.") from None
     except OSError as error:
@@ -139,6 +143,21 @@ def _query_letters(query):
     return letters.upper(), query_id and query_id[:200]
 
 
+def time_limit():
+    value = os.environ.get(TIME_LIMIT_SETTING, str(DEFAULT_TIME_LIMIT)).strip()
+    if not value.isdigit() or int(value) < 1:
+        raise UsageError(f"The setting {TIME_LIMIT_SETTING} must be a whole number of seconds, 1 or more, not {value!r}.")
+    return int(value)
+
+
+def _stopped(program, seconds):
+    return BlastError(f"{program} stopped after {seconds} seconds. The user can raise the time limit with the setting {TIME_LIMIT_SETTING}.")
+
+
+def _environment():
+    return os.environ | {"BLAST_USAGE_REPORT": "false"}
+
+
 def _max_hits(value):
     if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= MAX_HITS:
         raise UsageError(f"max_hits must be a whole number from 1 to {MAX_HITS}.")
@@ -146,14 +165,14 @@ def _max_hits(value):
 
 
 def _evalue(value):
-    refused = UsageError("evalue must be a number above 0, for example 1e-5.")
+    refused = UsageError(f"evalue must be a number above 0 and at most {MAX_EVALUE}, for example 1e-5.")
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise refused
     try:
         value = float(value)
     except OverflowError:
         raise refused from None
-    if not math.isfinite(value) or value <= 0:
+    if not math.isfinite(value) or not 0 < value <= MAX_EVALUE:
         raise refused
     return value
 
@@ -180,7 +199,7 @@ def _database_type(fasta):
         found = False
     if not found:
         raise UsageError(f"No such FASTA file: {fasta.name}.")
-    sample, first = [], None
+    sample, first, letters = [], None, 0
     try:
         with _open(fasta) as stream, io.TextIOWrapper(stream, encoding="ascii", errors="replace") as lines:
             for line in lines:
@@ -188,7 +207,8 @@ def _database_type(fasta):
                     first = line
                 if not line.startswith(">"):
                     sample.append("".join(line.split()).upper())
-                if sum(map(len, sample)) >= TYPE_SAMPLE:
+                    letters += len(sample[-1])
+                if letters >= TYPE_SAMPLE:
                     break
     except (OSError, EOFError, zlib.error) as error:
         raise _unreadable(fasta, error) from None
@@ -202,7 +222,7 @@ def _stamp(fasta, dbtype):
     return {"bytes": status.st_size, "mtime_ns": status.st_mtime_ns, "dbtype": dbtype}
 
 
-def _ensure_database(fasta, folder, dbtype):
+def _ensure_database(fasta, folder, dbtype, time_limit=None):
     left_behind = re.compile(re.escape(folder.name) + r"\.building-[a-z0-9_]{8}")
     for left in fasta.parent.iterdir():
         mark = left / BUILDING_MARK
@@ -218,7 +238,7 @@ def _ensure_database(fasta, folder, dbtype):
     building = Path(tempfile.mkdtemp(prefix=folder.name + ".building-", dir=fasta.parent))
     try:
         (building / BUILDING_MARK).touch()
-        _make_database(fasta, dbtype, building / "db")
+        _make_database(fasta, dbtype, building / "db", time_limit)
         (building / "stamp.json").write_text(json.dumps(stamp))
         shutil.rmtree(folder, ignore_errors=True)
         os.replace(building, folder)
@@ -252,10 +272,17 @@ def _without_spaces(folder):
         yield link
 
 
-def _make_database(fasta, dbtype, out):
+def _make_database(fasta, dbtype, out, time_limit=None):
     with tempfile.TemporaryFile() as errors, _without_spaces(out.parent) as place:
-        process = subprocess.Popen(_build_command(fasta, dbtype, place / out.name), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=errors)
+        process = subprocess.Popen(
+            _build_command(fasta, dbtype, place / out.name), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=errors, env=_environment()
+        )
         stopped_reading = False
+        expired = threading.Event()
+        timer = threading.Timer(time_limit, lambda: (expired.set(), process.kill())) if time_limit else None
+        if timer:
+            timer.daemon = True
+            timer.start()
         try:
             try:
                 with _open(fasta) as stream:
@@ -270,6 +297,11 @@ def _make_database(fasta, dbtype, out):
         except BaseException:
             _end(process)
             raise
+        finally:
+            if timer:
+                timer.cancel()
+        if expired.is_set():
+            raise _stopped("makeblastdb", time_limit)
         errors.seek(0)
         text = errors.read().decode(errors="replace")
     if code != 0:
@@ -289,7 +321,7 @@ def _task(program, letters):
     return ["-task", "blastn-short" if len(letters) < SHORT_DNA else "blastn"]
 
 
-def _run_search(program, db, letters, max_hits, evalue, dbtype):
+def _run_search(program, db, letters, max_hits, evalue, dbtype, time_limit=None):
     with tempfile.NamedTemporaryFile("w", suffix=".fa") as query, _without_spaces(db.parent) as place:
         query.write(f">query\n{letters}\n")
         query.flush()
@@ -297,10 +329,13 @@ def _run_search(program, db, letters, max_hits, evalue, dbtype):
             program, *_task(program, letters), "-db", str(place / db.name), "-query", query.name, "-evalue", repr(evalue),
             "-max_target_seqs", str(max_hits), "-max_hsps", str(max_hits), "-outfmt", f"6 {COLUMNS}",
         ]
-        done = subprocess.run(command, capture_output=True, text=True, errors="replace")
+        try:
+            done = subprocess.run(command, capture_output=True, text=True, errors="replace", env=_environment(), timeout=time_limit)
+        except subprocess.TimeoutExpired:
+            raise _stopped(program, time_limit) from None
     if done.returncode != 0:
         raise BlastError(f"{program} failed (exit {done.returncode}): {_last_line(done.stderr)}")
-    rows = [row.split("\t") for row in done.stdout.splitlines()]
+    rows = [row.split("\t", 11) for row in done.stdout.split("\n") if row.strip()]
     rows.sort(key=lambda cells: (-float(cells[10]), float(cells[9])))
     hits = []
     for cells in rows[:max_hits]:
