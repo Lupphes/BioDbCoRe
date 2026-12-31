@@ -175,6 +175,8 @@ def _find_accession(accession, kind, available, client, max_results):
 
 def fetch(item, outdir=None, max_bytes=None, *, subfolder=None, fixed_limit=False, progress=None, client=None, sources=None):
     folder = data_folder(outdir, subfolder)
+    if any(part.casefold().endswith(".blastdb") for part in Path(folder).resolve().parts):
+        raise UsageError(f"Refused: {folder} is in a BLAST database folder (*.blastdb).")
     limit = None if max_bytes is None else parse_size(max_bytes)
     if limit is None or fixed_limit:
         setting = parse_size(os.environ.get("BIODBCORE_MAX_BYTES", DEFAULT_MAX_BYTES))

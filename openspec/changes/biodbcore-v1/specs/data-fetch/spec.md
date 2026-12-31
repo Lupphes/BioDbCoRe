@@ -102,6 +102,13 @@ Fetch SHALL refuse an item, as a source error and before the first request for a
 - **WHEN** an item lists `a/x.vcf` and `b/x.vcf`
 - **THEN** fetch fails with "take the same place in the data folder" and sends no request for a file
 
+### Requirement: No downloads into a BLAST database folder
+Fetch SHALL refuse, as a usage error and before the first request, a target folder that is or lies in a folder whose name ends in `.blastdb`, without regard to letter case. This holds for the CLI `--outdir` and for the subfolder of `fetch_data` and `BioDbCoRe_fetch_data`.
+
+#### Scenario: Subfolder in a database folder
+- **WHEN** `fetch_data` is called with the subfolder `genome.fna.gz.blastdb`
+- **THEN** the call fails with "is in a BLAST database folder (*.blastdb)" and sends no request
+
 ### Requirement: One writer per file
 Fetch SHALL hold a lock on each `.part` file, and a second fetch of the same file SHALL fail at once with "already downloading".
 

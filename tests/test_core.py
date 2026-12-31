@@ -601,3 +601,18 @@ def test_a_positive_total_without_usable_items_has_a_message():
     result = find(Empty("ena-reads", Kind.READS), kind="reads", organism="Escherichia coli")
     assert result.items == [] and result.total == 3
     assert result.message == "None of the 3 reads found for Escherichia coli (562) in ena-reads can be fetched."
+
+
+@pytest.mark.parametrize("subfolder", ["a.fa.blastdb", "a.fa.blastdb/variants", "x/A.FA.BLASTDB"])
+def test_a_subfolder_in_a_blast_database_folder_is_refused(server, tmp_path, subfolder):
+    source = Stub("g", Kind.GENOME, [item("g", "X1")])
+    with pytest.raises(UsageError, match=r"^Refused: .* is in a BLAST database folder \(\*\.blastdb\)\.$"):
+        core.fetch("g:X1", outdir=tmp_path, subfolder=subfolder, client=CLIENT, sources=[source])
+    assert source.queries == [] and server.requests == [] and not any(tmp_path.iterdir())
+
+
+def test_an_outdir_in_a_blast_database_folder_is_refused(server, tmp_path):
+    source = Stub("g", Kind.GENOME, [item("g", "X1")])
+    with pytest.raises(UsageError, match=r"is in a BLAST database folder"):
+        core.fetch("g:X1", outdir=tmp_path / "a.fa.blastdb", client=CLIENT, sources=[source])
+    assert source.queries == []
