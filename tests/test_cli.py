@@ -427,6 +427,23 @@ def test_blast_reads_a_gzip_query_file(tmp_path, capsys):
     assert (code, out["query_id"], out["hits"][0]["subject_start"]) == (0, "piece", 3001)
 
 
+@pytest.mark.parametrize("packed", [False, True])
+def test_blast_reads_a_query_from_a_pipe(tmp_path, packed):
+    from test_blast import GENOME
+
+    genome = blast_files(tmp_path)
+    text = (">piece\n" + GENOME["chrB"][3000:3600] + "\n").encode()
+    run = subprocess.run(
+        ["biodbcore", "blast", "--query", "/dev/stdin", "--database", str(genome), "--json"],
+        input=gzip.compress(text) if packed else text,
+        capture_output=True,
+        timeout=120,
+    )
+    assert run.returncode == 0, run.stderr
+    out = json.loads(run.stdout)
+    assert (out["query_id"], out["hits"][0]["subject_start"]) == ("piece", 3001)
+
+
 def test_blast_without_a_hit_exits_0(tmp_path, capsys):
     genome = blast_files(tmp_path)
     code = cli.main(["blast", "--sequence", "ACGT" * 10, "--database", str(genome)])

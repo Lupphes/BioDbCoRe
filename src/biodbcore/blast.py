@@ -108,8 +108,9 @@ def search(query, database, max_hits=DEFAULT_MAX_HITS, evalue=DEFAULT_EVALUE):
 def read_query(path, name=None):
     name = name or str(path)
     try:
-        with _open(path) as stream:
-            data = stream.read(MAX_QUERY_BYTES + 1)
+        with open(path, "rb") as stream:
+            packed = stream.peek(2)[:2] == b"\x1f\x8b"
+            data = (gzip.GzipFile(fileobj=stream) if packed else stream).read(MAX_QUERY_BYTES + 1)
     except FileNotFoundError:
         raise UsageError(f"No such query file: {name}.") from None
     except (OSError, EOFError, zlib.error) as error:

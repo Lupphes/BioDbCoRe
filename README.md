@@ -163,7 +163,6 @@ Only the user can raise the limit, with the setting BIODBCORE_MAX_BYTES.
 ```sh
 biodbcore fetch uniprot:reviewed-559292 --outdir data
 biodbcore fetch uniprot:P00330 --outdir data
-gunzip -k data/protein/P00330/P00330.fasta.gz
 ```
 
 ```console
