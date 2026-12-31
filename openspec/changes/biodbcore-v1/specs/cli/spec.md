@@ -32,5 +32,9 @@ Each command SHALL exit 0 on success and when nothing is found, 1 when a downloa
 - **THEN** the command exits 1
 
 #### Scenario: Size limit
-- **WHEN** a fetch is refused because of the size limit
+- **WHEN** a fetch is refused because the known size of a file is above the size limit
 - **THEN** the command exits 2
+
+#### Scenario: Size limit during download
+- **WHEN** a file of unknown size passes the size limit during download
+- **THEN** the partial file is deleted and the command exits 1

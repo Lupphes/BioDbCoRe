@@ -24,8 +24,12 @@ The ToolUniverse tools SHALL call the same core functions as the MCP tools, with
 A tool SHALL return `{"status": "success", "data": ...}` with metadata and paths only, never file content, and text from a source cut to 200 characters. An expected failure SHALL return `{"error": ...}` with the CLI text, or for the size limit with the text of the MCP tool, and SHALL NOT raise. Writes SHALL stay below the data folder.
 
 #### Scenario: Size limit
-- **WHEN** `BioDbCoRe_fetch_data` is called for an item above the size limit
+- **WHEN** `BioDbCoRe_fetch_data` is called for an item whose known size is above the size limit
 - **THEN** the result is `{"error": ...}` with the size, the limit and the sentence that only the user can raise it with `BIODBCORE_MAX_BYTES`, and nothing is downloaded
+
+#### Scenario: Size limit during download
+- **WHEN** a file of unknown size passes the size limit during `BioDbCoRe_fetch_data`
+- **THEN** the result is `{"error": ...}` with the limit and the same sentence, and the partial file is deleted
 
 #### Scenario: Path escape
 - **WHEN** `BioDbCoRe_fetch_data` is called with the subfolder `../outside`

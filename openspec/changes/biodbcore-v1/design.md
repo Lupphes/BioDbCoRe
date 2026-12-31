@@ -120,7 +120,7 @@ The owner confirms this table.
 | Accession given (GCF_, SRR/ERR/DRR, ERZ, PRJEB, UniProt, PDB id) | The pattern selects the sources. Every source that accepts it answers: a UniProt accession gives the protein and its structures. `--kind` keeps one kind. An accession that no source accepts gives "unknown accession", exit 2. |
 | Structure by organism | Error "Structures are found by UniProt accession or PDB id, not by organism.", exit 2. |
 | Merged, demerged or deleted UniProt accession (Q15086, P62988) | No item, and a note that names the active accessions: `Q15086 is no longer an active UniProt entry (merged). Use P04637.` |
-| UniProt accession with isoform models in AlphaFold (P04637) | Every model is an item, `AF-P04637-F1` and `AF-P04637-2-F1` to `AF-P04637-9-F1`. |
+| UniProt accession with isoform models in AlphaFold (P04637) | Every model is an item, `AF-P04637-F1` and `AF-P04637-2-F1` to `AF-P04637-9-F1`. An entry whose `uniprotAccession` or file address belongs to another model is left out or refused. |
 | Answer that is not JSON, or lacks a field | Source error with the source name. The other sources still answer. |
 | Organism without reviewed UniProt proteins | Zero items, exit 0, with the note `UniProt lists no reviewed proteins for <organism>.` |
 | More than 500,000 matching runs | Reads search stops and asks for filters, exit 2. Yeast without filters (258,780) passes. |
@@ -239,7 +239,7 @@ ENA is the limit of this search, not the ranking. Measured for taxonomy id 4932:
 
 ### D5. One downloader
 
-`requests` with a stream, a `Range` header for an existing `.part`, timeouts of 10 s to connect and 60 s to read. It sends the `Accept-Encoding` that the file states (`identity` by default, `gzip` for AlphaFold) and saves the bytes as sent, so a resume starts at the exact size of the `.part` file. It checks size and MD5, runs a gzip test when no MD5 exists, then renames. `filelock` gives a lock that the operating system releases after a crash. The prototype proved resume after `kill -9` and checksum refusal.
+`requests` with a stream, a `Range` header for an existing `.part`, timeouts of 10 s to connect and 60 s to read. It sends the `Accept-Encoding` that the file states (`identity` by default, `gzip` for AlphaFold) and saves the bytes as sent, so a resume starts at the exact size of the `.part` file. It checks size and MD5, runs a gzip test when no MD5 exists, then renames. A resumed range must end at the total that the first answer of the same fetch gave (`Content-Length` or `Content-Range`); a range with another total starts the file again. An answer with the type `text/html`, in any letter case, and a file without MD5 whose first bytes, after gzip, are an HTML page, are refused. `filelock` gives a lock that the operating system releases after a crash. The prototype proved resume after `kill -9` and checksum refusal.
 
 Rate limit per host, in requests per second: NCBI 3 (8 with `NCBI_API_KEY`), ENA 10, RCSB 2, all other hosts 2. Each is below the published limit, or low where none was found.
 
