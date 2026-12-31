@@ -462,6 +462,18 @@ def test_blast_local_with_a_broken_file_is_a_readable_tool_error(tmp_path, monke
     assert text_of(result).startswith("Cannot read proteins.fasta.gz: ")
 
 
+def test_long_source_error_of_a_fetch_is_cut(monkeypatch):
+    first, second = "uniprot: " + "x" * 1200, "second line " + "y" * 400
+
+    def failing(*arguments, **keywords):
+        raise SourceError(f"{first}\n{second}")
+
+    monkeypatch.setattr(core, "fetch", failing)
+    with pytest.raises(SourceError) as error:
+        toolset.fetch_data("uniprot:P00330")
+    assert str(error.value) == f"{first[:200]}\n{second[:200]}"
+
+
 def test_blast_local_refuses_a_database_folder_that_is_a_link(tmp_path, monkeypatch):
     _, target = blast_folder(tmp_path, monkeypatch)
     elsewhere = tmp_path / "elsewhere"

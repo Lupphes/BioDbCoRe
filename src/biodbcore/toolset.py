@@ -66,6 +66,8 @@ def find_data(kind=None, organism=None, taxonomy_id=None, accession=None, filter
 def fetch_data(item, subfolder=None, max_bytes=None, progress=None, **context):
     try:
         result = core.fetch(item, max_bytes=max_bytes, subfolder=subfolder, fixed_limit=True, progress=progress, **context)
+    except SourceError as error:
+        raise SourceError("\n".join(_clip(line) for line in str(error).splitlines())) from None
     except OSError as error:
         raise FetchError(write_failure(error)) from error
     data = result.to_dict()
