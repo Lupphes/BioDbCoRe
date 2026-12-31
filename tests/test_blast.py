@@ -567,3 +567,22 @@ def test_a_rebuild_keeps_a_file_put_into_the_database_folder_during_the_build(pr
         blast.search(query, proteins)
     assert (folder / "x.vcf").read_text() == "keep"
     assert not list(proteins.parent.glob("*.building-*"))
+
+
+def test_a_database_that_still_holds_the_building_mark_is_built_again(proteins):
+    query = PROTEINS["sp|P00330|ADH1_YEAST"]
+    blast.search(query, proteins)
+    folder = proteins.with_name("proteins.fasta.gz.blastdb")
+    (folder / blast.BUILDING_MARK).touch()
+    proteins.write_bytes(gzip.compress(f">sp|Q99999|NEW_TEST New protein\n{query}\n".encode()))
+    assert blast.search(query, proteins).built is True
+    assert not (folder / blast.BUILDING_MARK).exists()
+
+
+def test_the_building_mark_goes_after_the_database_is_in_place(proteins, monkeypatch):
+    order = []
+    replace, unlink = os.replace, Path.unlink
+    monkeypatch.setattr(blast.os, "replace", lambda a, b: (order.append("replace"), replace(a, b))[1])
+    monkeypatch.setattr(Path, "unlink", lambda self, *a, **k: (order.append(f"unlink {self.name}"), unlink(self, *a, **k))[1])
+    blast.search(PROTEINS["sp|P00330|ADH1_YEAST"], proteins)
+    assert order.index("replace") < order.index(f"unlink {blast.BUILDING_MARK}")

@@ -247,11 +247,11 @@ def _ensure_database(fasta, folder, dbtype, time_limit=None):
         (building / BUILDING_MARK).touch()
         _make_database(fasta, dbtype, building / "db", time_limit)
         (building / "stamp.json").write_text(json.dumps(stamp))
-        (building / BUILDING_MARK).unlink()
         if folder.exists() and not _only_ours(folder):
             raise _foreign_files(folder)
         shutil.rmtree(folder, ignore_errors=True)
         os.replace(building, folder)
+        (folder / BUILDING_MARK).unlink()
     finally:
         shutil.rmtree(building, ignore_errors=True)
     return True
@@ -263,7 +263,7 @@ def _foreign_files(folder):
 
 def _only_ours(folder):
     return all(
-        entry.is_file(follow_symlinks=False) and (entry.name in ("stamp.json", ".DS_Store") or entry.name.startswith("db."))
+        entry.is_file(follow_symlinks=False) and (entry.name in ("stamp.json", BUILDING_MARK, ".DS_Store") or entry.name.startswith("db."))
         for entry in os.scandir(folder)
     )
 
