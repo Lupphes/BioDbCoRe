@@ -30,14 +30,17 @@ test:
     - biodbcore --help
     - biodbcore sources
     - biodbcore serve --help
+    - biodbcore blast --help
 
 about:
   home: https://github.com/Lupphes/BioDbCoRe
   license: MIT
   summary: "BioDbCoRe: find and fetch biological data files"
   description: |
-    BioDbCoRe finds genomes, sequencing runs and VCF files for an organism or an
-    accession, and downloads them with a size limit, resume and checksum checks.
+    BioDbCoRe finds genomes, sequencing runs, VCF files, proteins and structures
+    for an organism or an accession, and downloads them with a size limit, resume
+    and checksum checks. It searches a sequence with local BLAST+, and gives its
+    tools to AI clients over MCP and ToolUniverse.
   doc_url: https://github.com/Lupphes/biodbcore
   dev_url: https://github.com/Lupphes/biodbcore
 

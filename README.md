@@ -32,7 +32,10 @@ With Docker. The image is 546 MB, of which BLAST+ is 260 MB. It writes to `/data
 
 ```sh
 docker run --rm -v "$PWD/data:/data" luppo/biodbcore find --kind genome --organism "Saccharomyces cerevisiae"
+docker run --rm -v "$PWD/data:/data" luppo/biodbcore fetch ncbi-genomes:GCF_000146045.2
 ```
+
+In the image, `/data` is already the data folder, so leave out `--outdir`. `--outdir data` would write to `/data/data`.
 
 ## Find data
 
@@ -184,7 +187,7 @@ Give the query as a FASTA file with one sequence, plain or gzip (`--query`), or 
 | protein | DNA | `tblastn` |
 | DNA | protein | `blastx` |
 
-A sequence is DNA when at least 90 % of its letters are `A`, `C`, `G`, `T`, `U` or `N`. A DNA query under 50 bases against DNA uses the `blastn-short` task. A hit is one aligned region, so a sequence in the database can give more than one hit, for example a gene with two copies on one chromosome. For a DNA database, `STRAND` tells whether the hit is on the plus or the minus strand. `--max_hits` (1 to 100, default 10) and `--evalue` (default `1e-5`) limit the hits. `--json` gives the result as JSON. No hit is an answer, not an error:
+A sequence is DNA when at least 90 % of its letters are `A`, `C`, `G`, `T`, `U` or `N`. A DNA query under 50 bases against DNA uses the `blastn-short` task. A hit is one aligned region, so a sequence in the database can give more than one hit, for example a gene with two copies on one chromosome. For a DNA database, `STRAND` tells whether the hit is on the plus or the minus strand. `--max_hits` (1 to 100, default 10) and `--evalue` (above 0, at most 1000, default `1e-5`) limit the hits. `--json` gives the result as JSON. No hit is an answer, not an error:
 
 ```console
 $ biodbcore blast --query shuffled.fa --database data/genome/GCF_000146045.2/GCF_000146045.2_R64_genomic.fna.gz
@@ -193,7 +196,7 @@ blastn: 600 letters against GCF_000146045.2_R64_genomic.fna.gz, 0 hits
 No hit with an e-value below 1e-05.
 ```
 
-The first search builds the BLAST database in `<file>.blastdb` beside the FASTA file. Later searches use it again, until the size or the modification time of the FASTA file changes. `<file>.blastdb.lock` lets one search at a time use the database; a second search waits up to 10 minutes. A build that stopped leaves a `<file>.blastdb.building-*` folder, which the next search deletes. BioDbCoRe does not replace or delete a `<file>.blastdb` folder that it did not make, or one that is a link.
+The first search builds the BLAST database in `<file>.blastdb` beside the FASTA file. Later searches use it again, until the size or the modification time of the FASTA file changes. `<file>.blastdb.lock` lets one search at a time use the database; a second search waits up to 10 minutes. A build that stopped leaves a `<file>.blastdb.building-*` folder, which the next search deletes. BioDbCoRe does not replace or delete a `<file>.blastdb` folder that it did not make, or one that is a link. BLAST+ runs with `BLAST_USAGE_REPORT=false`, so it sends no usage report to NCBI.
 
 ## Use it from an AI client (MCP)
 
@@ -204,7 +207,7 @@ The first search builds the BLAST database in `<file>.blastdb` beside the FASTA 
 - `blast_local`: runs `blast` for one sequence against a FASTA file below the data folder. Give the query as `query`, a FASTA file with one sequence below the data folder (for example the path that `fetch_data` gives for `uniprot:P00330`), or as `sequence`, letters that you typed. Give one of the two, not both. The descriptions tell the model to fetch a known protein and never to write a sequence from memory. It refuses a path outside the data folder, also through a symbolic link. It returns at most 100 hits, with titles cut to 200 characters, and names the query that it searched (`query`, `query_id`, `query_letters`).
 - `list_sources`: lists the installed sources and tools.
 
-The results hold items, paths, sizes and checks, never file content. A failure gives the CLI text, with each line from a source cut to 200 characters. Only the size limit text differs: it names the setting. Set the data folder with `BIODBCORE_DATA_DIR`. The size limit `BIODBCORE_MAX_BYTES` (default 2 GB) is a ceiling that the model cannot raise.
+The results hold items, paths, sizes and checks, never file content. A failure gives the CLI text, with each line from a source cut to 200 characters. Only the size limit text differs: it names the setting. Set the data folder with `BIODBCORE_DATA_DIR`. The size limit `BIODBCORE_MAX_BYTES` (default 2 GB) is a ceiling that the model cannot raise. `find_data` returns at most 100 items. `blast_local` stops BLAST+ after `BIODBCORE_BLAST_TIMEOUT` seconds (default 600); only the user can raise it. A file address from a source must be `https` on a host of that source, and a redirect must stay on `https` and the known hosts.
 
 Claude Code, with pip:
 
