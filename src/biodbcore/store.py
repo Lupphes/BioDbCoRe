@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import __version__
-from .download import download_held, format_bytes, gzip_is_valid, held, md5_of
+from .download import download_held, format_bytes, held, md5_of
 
 RECORD_SUFFIX = ".biodbcore.json"
 
@@ -49,9 +49,10 @@ def fetch_file(client, item, remote, final, max_bytes=None, query=None, progress
             if record_matches(record, remote, final):
                 if _md5_unchanged(record, remote, final):
                     return FileOutcome(final, "present", record)
-                log.info(
-                    "%s changed on disk: its MD5 is not %s. Downloading it again.", remote.name, _expected_md5(record, remote)
-                )
+                if _expected_md5(record, remote):
+                    log.info(
+                        "%s changed on disk: its MD5 is not %s. Downloading it again.", remote.name, _expected_md5(record, remote)
+                    )
             else:
                 check, digest = _check_existing(remote, final)
                 if check:
@@ -77,7 +78,7 @@ def present_record(remote, final):
 
 def _md5_unchanged(record, remote, final):
     expected = _expected_md5(record, remote)
-    return not expected or md5_of(final) == expected
+    return bool(expected) and md5_of(final) == expected
 
 
 def _expected_md5(record, remote):
@@ -97,14 +98,10 @@ def _check_existing(remote, final):
     size = final.stat().st_size
     if remote.bytes is not None and size != remote.bytes:
         return None, None
-    if remote.md5:
-        digest = md5_of(final)
-        return ("md5", digest) if digest == remote.md5.lower() else (None, None)
-    if remote.bytes is None:
+    if not remote.md5:
         return None, None
-    if remote.name.endswith(".gz"):
-        return ("gzip", md5_of(final)) if gzip_is_valid(final) else (None, None)
-    return "size", md5_of(final)
+    digest = md5_of(final)
+    return ("md5", digest) if digest == remote.md5.lower() else (None, None)
 
 
 def _record(item, remote, size, digest, check, query):

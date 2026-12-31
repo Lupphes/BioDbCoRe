@@ -198,3 +198,25 @@ def test_damaged_file_without_source_size_or_checksum_is_downloaded_again(server
     outcome = fetch_file(client, item, remote, final)
     assert (outcome.status, final.read_bytes()) == ("downloaded", body)
     assert len(server.data_requests("/m.cif.gz")) == 2
+
+
+def test_record_without_a_digest_and_no_source_md5_proves_nothing(server, tmp_path):
+    body = gzip.compress(b"new")
+    remote = RemoteFile(url=server.add("/v.vcf.gz", body), name="v.vcf.gz", bytes=len(body), md5=None, format="vcf.gz")
+    final = tmp_path / "v.vcf.gz"
+    final.write_bytes(os.urandom(len(body)))
+    record_path(final).write_text(json.dumps({"url": remote.url, "bytes": len(body), "check": "gzip"}))
+    item = Item("ena-variants", "ERZ1", Kind.VARIANTS, "t", (remote,))
+    outcome = fetch_file(Client(rates={"127.0.0.1": 1000.0}), item, remote, final)
+    assert (outcome.status, final.read_bytes()) == ("downloaded", body)
+
+
+def test_new_address_without_source_md5_downloads_again_when_the_size_is_equal(server, tmp_path):
+    client = Client(rates={"127.0.0.1": 1000.0})
+    first = RemoteFile(url=server.add("/a.vcf", b"abcdef"), name="v.vcf", bytes=6, md5=None, format="vcf")
+    second = RemoteFile(url=server.add("/b.vcf", b"ghijkl"), name="v.vcf", bytes=6, md5=None, format="vcf")
+    final = tmp_path / "v.vcf"
+    fetch_file(client, Item("ena-variants", "ERZ1", Kind.VARIANTS, "t", (first,)), first, final)
+    outcome = fetch_file(client, Item("ena-variants", "ERZ1", Kind.VARIANTS, "t", (second,)), second, final)
+    assert (outcome.status, final.read_bytes()) == ("downloaded", b"ghijkl")
+    assert len(server.data_requests("/b.vcf")) == 1

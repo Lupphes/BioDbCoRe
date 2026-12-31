@@ -73,7 +73,7 @@ Fetch SHALL write `<file>.biodbcore.json` next to each data file with the item, 
 - **THEN** the record holds `md5_expected` and `md5_actual` with the same value and `check: md5`
 
 ### Requirement: Repeat fetch does not download again
-Fetch SHALL skip a file whose record and size match and whose MD5 still matches the source, or the record when the source gives none. Fetch SHALL download a changed file again with a message that names it, and SHALL check a final file without a record before it uses it.
+Fetch SHALL skip a file whose record and size match and whose MD5 still matches the source, or the MD5 in the record when the source gives none. A record without an MD5 proves nothing: when neither the source nor the record gives an MD5, fetch SHALL download the file again. Fetch SHALL download a changed file again with a message that names it. A final file without a matching record, also one whose recorded address differs from the address of the source, SHALL be used only when the source gives an MD5 and the file matches it; an equal size is no evidence.
 
 #### Scenario: Second fetch
 - **WHEN** the same fetch runs twice
@@ -86,6 +86,10 @@ Fetch SHALL skip a file whose record and size match and whose MD5 still matches 
 #### Scenario: Damaged present file above the limit
 - **WHEN** a fetched file changed on disk and its size is above the size limit
 - **THEN** the next fetch refuses it before the first byte, as for a new file
+
+#### Scenario: New address without an MD5
+- **WHEN** the source moves a file without an MD5 to a new address and the file on disk has the same size
+- **THEN** fetch downloads the file from the new address
 
 #### Scenario: File without a record
 - **WHEN** a final file exists without a record and its MD5 does not match the source
