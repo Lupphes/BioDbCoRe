@@ -416,6 +416,17 @@ def test_blast_prints_the_hits_and_the_build(tmp_path, capsys):
     assert (code, err, json.loads(out)["built"], json.loads(out)["hits"][0]["subject_start"]) == (0, "", False, 3001)
 
 
+def test_blast_reads_a_gzip_query_file(tmp_path, capsys):
+    from test_blast import GENOME
+
+    genome = blast_files(tmp_path)
+    query = tmp_path / "piece.fa.gz"
+    query.write_bytes(gzip.compress((">piece\n" + GENOME["chrB"][3000:3600] + "\n").encode()))
+    code = cli.main(["blast", "--query", str(query), "--database", str(genome), "--json"])
+    out = json.loads(capsys.readouterr().out)
+    assert (code, out["query_id"], out["hits"][0]["subject_start"]) == (0, "piece", 3001)
+
+
 def test_blast_without_a_hit_exits_0(tmp_path, capsys):
     genome = blast_files(tmp_path)
     code = cli.main(["blast", "--sequence", "ACGT" * 10, "--database", str(genome)])
@@ -439,7 +450,7 @@ def test_blast_without_blast_exits_2(tmp_path, capsys, monkeypatch):
 def test_blast_with_a_missing_query_file_exits_2(tmp_path, capsys):
     genome = blast_files(tmp_path)
     code = cli.main(["blast", "--query", str(tmp_path / "none.fa"), "--database", str(genome)])
-    assert (code, capsys.readouterr().err) == (2, f"Cannot read {tmp_path / 'none.fa'}: No such file or directory.\n")
+    assert (code, capsys.readouterr().err) == (2, f"No such query file: {tmp_path / 'none.fa'}.\n")
 
 
 def test_blast_stopped_with_ctrl_c_says_stopped(tmp_path, capsys, monkeypatch):

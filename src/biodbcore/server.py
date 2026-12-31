@@ -71,12 +71,13 @@ def build_server(*, client=None, sources=None, resolver=None):
 
     @server.tool(name="blast_local", description=toolset.BLAST_DESCRIPTION, structured_output=False)
     async def blast_local(
-        sequence: Annotated[str, Field(description=toolset.ARGUMENTS["sequence"])],
         database: Annotated[str, Field(description=toolset.ARGUMENTS["database"])],
+        query: Annotated[str | None, Field(description=toolset.ARGUMENTS["query"])] = None,
+        sequence: Annotated[str | None, Field(description=toolset.ARGUMENTS["sequence"])] = None,
         max_hits: Annotated[int | None, Field(description=toolset.ARGUMENTS["max_hits"])] = None,
         evalue: Annotated[float | None, Field(description=toolset.ARGUMENTS["evalue"])] = None,
     ) -> dict | CallToolResult:
-        return await _in_thread(toolset.blast_local, sequence, database, max_hits=max_hits, evalue=evalue)
+        return await _in_thread(toolset.blast_local, sequence, database, max_hits=max_hits, evalue=evalue, query=query)
 
     @server.tool(name="list_sources", description=toolset.SOURCES_DESCRIPTION, structured_output=False)
     async def list_sources() -> dict:

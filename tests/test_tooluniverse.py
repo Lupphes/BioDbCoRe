@@ -199,3 +199,17 @@ def test_blast_local(universe, tmp_path, monkeypatch):
     assert refused == {"error": "Refused: ../outside.fa is a path outside the data folder."}
     long = run(universe, "BioDbCoRe_blast_local", sequence="A" * 100_001, database="protein/test/proteins.fasta.gz")
     assert long == {"error": "The query has 100,001 letters. The most is 100,000."}
+
+
+def test_blast_local_with_a_query_file(universe, tmp_path, monkeypatch):
+    from test_server import blast_folder, write_query
+
+    folder, _ = blast_folder(tmp_path, monkeypatch)
+    write_query(folder)
+    result = run(universe, "BioDbCoRe_blast_local", query="protein/P00330/P00330.fasta.gz", database="protein/test/proteins.fasta.gz", max_hits=1)
+    assert result["status"] == "success"
+    assert (result["data"]["query"], result["data"]["query_id"], result["data"]["hits"][0]["identity"]) == (
+        "protein/P00330/P00330.fasta.gz", "sp|P00330|ADH1_YEAST", 100.0
+    )
+    refused = run(universe, "BioDbCoRe_blast_local", query="/etc/passwd", database="protein/test/proteins.fasta.gz")
+    assert refused == {"error": "Refused: /etc/passwd is a path outside the data folder."}

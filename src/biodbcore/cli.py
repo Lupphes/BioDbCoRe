@@ -181,10 +181,7 @@ def _fetch(args, client, sources):
 def _blast(args):
     if (args.query is None) == (args.sequence is None):
         raise UsageError("Give the query with --query FILE or --sequence LETTERS.")
-    try:
-        query = Path(args.query).read_text() if args.query is not None else args.sequence
-    except (OSError, UnicodeDecodeError) as error:
-        raise UsageError(f"Cannot read {args.query}: {getattr(error, 'strerror', None) or error}.") from None
+    query = blast.read_query(args.query) if args.query is not None else args.sequence
     result = blast.search(query, args.database, max_hits=args.max_hits, evalue=args.evalue)
     if args.json:
         print(json.dumps(result.to_dict(), indent=2))

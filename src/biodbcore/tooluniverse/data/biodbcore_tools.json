@@ -33,16 +33,17 @@
   {
     "name": "BioDbCoRe_blast_local",
     "type": "BioDbCoReBlastLocal",
-    "description": "Run local BLAST+ for one sequence against a FASTA file in the data folder. Returns the top hits.",
+    "description": "Run local BLAST+ for one sequence against a FASTA file in the data folder. Returns the top hits. For a known accession or a downloaded file, fetch the file first and pass its path as query. Use sequence only for letters that the user gave. Never write a sequence from memory.",
     "parameter": {
       "type": "object",
       "properties": {
-        "sequence": {"type": "string", "description": "One protein or DNA sequence: letters only, or one FASTA record. At most 100,000 letters"},
+        "query": {"type": ["string", "null"], "description": "FASTA file with one sequence below the data folder, plain or gzip, as fetch_data gives its path, for example protein/P00330/P00330.fasta.gz. For a known accession, fetch it first and pass its path here"},
+        "sequence": {"type": ["string", "null"], "description": "One protein or DNA sequence: letters only, or one FASTA record. At most 100,000 letters. Use it only for letters that the user gave. Give sequence or query, not both"},
         "database": {"type": "string", "description": "FASTA file below the data folder, as fetch_data gives its path, for example protein/reviewed-559292/reviewed-559292.fasta.gz. blastp, blastn, tblastn or blastx follows from the two sequence types"},
         "max_hits": {"type": ["integer", "null"], "description": "Most hits to return, 1 to 100, default 10"},
         "evalue": {"type": ["number", "null"], "description": "Highest e-value of a hit, default 1e-5"}
       },
-      "required": ["sequence", "database"]
+      "required": ["database"]
     }
   },
   {

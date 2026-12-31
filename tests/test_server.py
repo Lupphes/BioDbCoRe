@@ -400,7 +400,8 @@ def test_blast_local_finds_the_protein(tmp_path, monkeypatch):
     result = call(build_server(sources=[]), "blast_local", {"sequence": PROTEINS["sp|P00330|ADH1_YEAST"], "database": "protein/test/proteins.fasta.gz"})
     data = json.loads(text_of(result))
     assert result.is_error is False
-    assert sorted(data) == ["built", "database", "evalue", "hits", "max_hits", "program", "query_letters"]
+    assert sorted(data) == ["built", "database", "evalue", "hits", "max_hits", "program", "query", "query_id", "query_letters"]
+    assert (data["query"], data["query_id"]) == ("sequence", None)
     assert (data["program"], data["database"], data["hits"][0]["subject"], data["hits"][0]["identity"]) == (
         "blastp", "protein/test/proteins.fasta.gz", "sp|P00330|ADH1_YEAST", 100.0
     )
@@ -441,6 +442,67 @@ def test_blast_local_refuses_bad_arguments(tmp_path, monkeypatch, arguments, mes
     blast_folder(tmp_path, monkeypatch)
     result = call(build_server(sources=[]), "blast_local", {"database": "protein/test/proteins.fasta.gz", **arguments})
     assert (result.is_error, text_of(result)) == (True, message)
+
+
+def write_query(folder, name="protein/P00330/P00330.fasta.gz", packed=True):
+    from test_blast import PROTEINS
+
+    letters = PROTEINS["sp|P00330|ADH1_YEAST"]
+    text = ">sp|P00330|ADH1_YEAST Alcohol dehydrogenase 1 OS=Saccharomyces cerevisiae\n"
+    text += "".join(letters[i : i + 60] + "\n" for i in range(0, len(letters), 60))
+    path = folder / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(gzip.compress(text.encode()) if packed else text.encode())
+    return path, len(letters)
+
+
+@pytest.mark.parametrize("packed", [True, False])
+def test_blast_local_reads_the_query_from_a_file(tmp_path, monkeypatch, packed):
+    folder, _ = blast_folder(tmp_path, monkeypatch)
+    path, letters = write_query(folder, packed=packed)
+    for query in ("protein/P00330/P00330.fasta.gz", str(path)):
+        result = call(build_server(sources=[]), "blast_local", {"query": query, "database": "protein/test/proteins.fasta.gz", "max_hits": 1})
+        data = json.loads(text_of(result))
+        assert result.is_error is False
+        assert (data["query"], data["query_id"], data["query_letters"]) == ("protein/P00330/P00330.fasta.gz", "sp|P00330|ADH1_YEAST", letters)
+        assert (data["hits"][0]["subject"], data["hits"][0]["identity"]) == ("sp|P00330|ADH1_YEAST", 100.0)
+
+
+@pytest.mark.parametrize(
+    "arguments,message",
+    [
+        ({"query": "../outside.fa"}, "Refused: ../outside.fa is a path outside the data folder."),
+        ({"query": "/etc/passwd"}, "Refused: /etc/passwd is a path outside the data folder."),
+        ({"query": "link.fa"}, "Refused: link.fa is a path outside the data folder."),
+        ({"query": "-remote"}, "No such query file: -remote."),
+        ({"query": "protein"}, "Cannot read protein: Is a directory."),
+        ({"query": "protein/test/proteins.fasta.gz"}, "The query must be one sequence. It has 6."),
+        ({"query": "protein/P00330/P00330.fasta.gz", "sequence": "MSIPET"}, "Give exactly one of query (a FASTA file below the data folder) and sequence."),
+        ({}, "Give exactly one of query (a FASTA file below the data folder) and sequence."),
+        ({"query": ""}, "Give exactly one of query (a FASTA file below the data folder) and sequence."),
+    ],
+)
+def test_blast_local_refuses_bad_query_files(tmp_path, monkeypatch, arguments, message):
+    folder, _ = blast_folder(tmp_path, monkeypatch)
+    write_query(folder)
+    outside = tmp_path / "outside.fa"
+    outside.write_text(">x\nMSIPETQKGV\n")
+    (folder / "link.fa").symlink_to(outside)
+    result = call(build_server(sources=[]), "blast_local", {"database": "protein/test/proteins.fasta.gz", **arguments})
+    assert (result.is_error, text_of(result)) == (True, message)
+
+
+def test_blast_local_refuses_a_very_large_query_file(tmp_path, monkeypatch):
+    folder, _ = blast_folder(tmp_path, monkeypatch)
+    (folder / "big.fa").write_text(">big\n" + ("A" * 60 + "\n") * 20_000)
+    result = call(build_server(sources=[]), "blast_local", {"query": "big.fa", "database": "protein/test/proteins.fasta.gz"})
+    assert (result.is_error, text_of(result)) == (True, "The query file big.fa is above 1 MB. It must hold one sequence of at most 100,000 letters.")
+
+
+def test_blast_local_description_says_not_to_type_a_sequence_from_memory():
+    assert "Never write a sequence from memory" in toolset.BLAST_DESCRIPTION
+    assert "query" in toolset.BLAST_DESCRIPTION
+    assert "only for letters that the user gave" in toolset.ARGUMENTS["sequence"]
 
 
 def test_blast_local_without_blast_is_a_tool_error(tmp_path, monkeypatch):

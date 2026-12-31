@@ -27,7 +27,14 @@ ARGUMENTS = {
     "max_results": "Most items to return, default 10",
     "item": "Item id from find_data, for example ncbi-genomes:GCF_000146045.2",
     "subfolder": "Folder below the data folder (BIODBCORE_DATA_DIR)",
-    "sequence": "One protein or DNA sequence: letters only, or one FASTA record. At most 100,000 letters",
+    "sequence": (
+        "One protein or DNA sequence: letters only, or one FASTA record. At most 100,000 letters. "
+        "Use it only for letters that the user gave. Give sequence or query, not both"
+    ),
+    "query": (
+        "FASTA file with one sequence below the data folder, plain or gzip, as fetch_data gives its path, "
+        "for example protein/P00330/P00330.fasta.gz. For a known accession, fetch it first and pass its path here"
+    ),
     "database": (
         "FASTA file below the data folder, as fetch_data gives its path, "
         "for example protein/reviewed-559292/reviewed-559292.fasta.gz. "
@@ -75,10 +82,15 @@ def fetch_data(item, subfolder=None, max_bytes=None, progress=None, **context):
     return data
 
 
-def blast_local(sequence, database, max_hits=None, evalue=None):
+def blast_local(sequence=None, database=None, max_hits=None, evalue=None, query=None):
     if not database:
         raise UsageError("Give the database: a FASTA file below the data folder.")
+    if bool(query) == bool(sequence):
+        raise UsageError("Give exactly one of query (a FASTA file below the data folder) and sequence.")
     folder = core.data_folder().resolve()
+    if query:
+        query_file = core.data_folder(subfolder=query)
+        sequence = blast.read_query(query_file, query)
     fasta = core.data_folder(subfolder=database)
     result = blast.search(
         sequence,
@@ -88,6 +100,7 @@ def blast_local(sequence, database, max_hits=None, evalue=None):
     )
     data = result.to_dict()
     data["database"] = str(Path(fasta).relative_to(folder))
+    data["query"] = str(query_file.relative_to(folder)) if query else "sequence"
     return data
 
 

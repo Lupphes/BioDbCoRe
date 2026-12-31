@@ -19,6 +19,7 @@ from .errors import BioDbCoReError, UsageError
 
 INSTALL = "BLAST+ is not installed. Install it with: conda install -c bioconda blast"
 MAX_LETTERS = 100_000
+MAX_QUERY_BYTES = 1_000_000
 MAX_HITS = 100
 DEFAULT_MAX_HITS = 10
 DEFAULT_EVALUE = 1e-5
@@ -65,6 +66,7 @@ class BlastResult:
     evalue: float
     max_hits: int
     hits: list = field(default_factory=list)
+    query_id: str | None = None
 
     def to_dict(self):
         return asdict(self)
@@ -72,11 +74,15 @@ class BlastResult:
 
 class BlastLocal:
     name = "blast-local"
-    description = "Run local BLAST+ for one sequence against a FASTA file in the data folder. Returns the top hits."
+    description = (
+        "Run local BLAST+ for one sequence against a FASTA file in the data folder. Returns the top hits. "
+        "For a known accession or a downloaded file, fetch the file first and pass its path as query. "
+        "Use sequence only for letters that the user gave. Never write a sequence from memory."
+    )
 
 
 def search(query, database, max_hits=DEFAULT_MAX_HITS, evalue=DEFAULT_EVALUE):
-    letters = _query_letters(query)
+    letters, query_id = _query_letters(query)
     max_hits = _max_hits(max_hits)
     evalue = _evalue(evalue)
     fasta = Path(database).absolute()
@@ -96,7 +102,21 @@ def search(query, database, max_hits=DEFAULT_MAX_HITS, evalue=DEFAULT_EVALUE):
         raise BlastError(f"The BLAST database of {fasta.name} is still in use after {LOCK_SECONDS // 60} minutes. Try again later.") from None
     except OSError as error:
         raise BlastError(f"Cannot write the BLAST database beside {fasta.name}: {error.strerror or error}.") from None
-    return BlastResult(program, str(fasta), len(letters), built, evalue, max_hits, hits)
+    return BlastResult(program, str(fasta), len(letters), built, evalue, max_hits, hits, query_id)
+
+
+def read_query(path, name=None):
+    name = name or str(path)
+    try:
+        with _open(path) as stream:
+            data = stream.read(MAX_QUERY_BYTES + 1)
+    except FileNotFoundError:
+        raise UsageError(f"No such query file: {name}.") from None
+    except (OSError, EOFError, zlib.error) as error:
+        raise UsageError(f"Cannot read {name}: {getattr(error, 'strerror', None) or error or type(error).__name__}.") from None
+    if len(data) > MAX_QUERY_BYTES:
+        raise UsageError(f"The query file {name} is above 1 MB. It must hold one sequence of at most {MAX_LETTERS:,} letters.")
+    return data.decode(errors="replace")
 
 
 def _query_letters(query):
@@ -114,7 +134,8 @@ def _query_letters(query):
         raise UsageError(f"The query may hold only sequence letters, not '{wrong.group()}'.")
     if len(letters) > MAX_LETTERS:
         raise UsageError(f"The query has {len(letters):,} letters. The most is {MAX_LETTERS:,}.")
-    return letters.upper()
+    query_id = (lines[0][1:].split() or [None])[0] if headers else None
+    return letters.upper(), query_id and query_id[:200]
 
 
 def _max_hits(value):
