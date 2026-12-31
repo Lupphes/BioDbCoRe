@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from urllib.parse import urljoin, urlsplit
 
 import requests
+from urllib3.util import parse_url
 
 from . import __version__
 from .errors import SourceError
@@ -38,12 +39,21 @@ def hosts_for(domains, *endpoints):
     return tuple(domains) + tuple(origin(endpoint) for endpoint in endpoints)
 
 
-def address_allowed(url, hosts):
+def host_of(url):
+    if not isinstance(url, str) or "\\" in url or any(ord(c) <= 32 or ord(c) == 127 for c in url):
+        return None
     try:
-        parts = urlsplit(url)
-        host = parts.hostname or ""
+        ours, theirs = urlsplit(url).hostname, parse_url(url).host
     except ValueError:
+        return None
+    return ours if ours and theirs and ours == theirs.lower() else None
+
+
+def address_allowed(url, hosts):
+    host = host_of(url)
+    if host is None:
         return False
+    parts = urlsplit(url)
     if "://" in "".join(hosts) and origin(url) in hosts:
         return True
     return parts.scheme == "https" and not parts.username and not parts.password and any(
@@ -73,8 +83,7 @@ class Client:
 
     def headers_for(self, url):
         headers = {"User-Agent": f"biodbcore/{__version__}"}
-        parts = urlsplit(url)
-        if self.api_key and parts.scheme == "https" and _in_domain(parts.hostname or "", NCBI_DOMAIN):
+        if self.api_key and urlsplit(url).scheme == "https" and _in_domain(host_of(url) or "", NCBI_DOMAIN):
             headers["api-key"] = self.api_key
         return headers
 

@@ -510,7 +510,7 @@ def test_a_size_that_is_not_a_number_of_bytes_is_a_source_error(size):
 
 @pytest.mark.parametrize(
     "url",
-    ["http://ftp.ncbi.nlm.nih.gov/x.fa.gz", "https://example.org/x.fa.gz", "https://ncbi.nlm.nih.gov.example.org/x", "file:///etc/passwd", "https://user@ftp.ncbi.nlm.nih.gov/x"],
+    ["http://ftp.ncbi.nlm.nih.gov/x.fa.gz", "https://example.org/x.fa.gz", "https://ncbi.nlm.nih.gov.example.org/x", "file:///etc/passwd", "https://user@ftp.ncbi.nlm.nih.gov/x", "https://evil.example\\.ncbi.nlm.nih.gov/x"],
 )
 def test_an_address_outside_the_hosts_of_the_source_is_a_source_error(url):
     source = Stub("g", Kind.GENOME, [item("g", "X1", files=[RemoteFile(url, "x.fa.gz", 10, MD5, "fa.gz")])])

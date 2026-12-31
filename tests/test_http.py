@@ -146,6 +146,8 @@ def test_broken_reply_is_retried_then_a_source_error(server):
 
 def test_ncbi_api_key_only_over_https():
     client = Client(api_key="secret")
+    assert "api-key" not in client.headers_for("https://evil.example\\.ncbi.nlm.nih.gov/x")
+    assert "api-key" not in client.headers_for("https://evil.example\\@api.ncbi.nlm.nih.gov/x")
     assert "api-key" not in client.headers_for("http://api.ncbi.nlm.nih.gov/datasets/v2/x")
     assert "api-key" not in client.headers_for("http://ftp.ncbi.nlm.nih.gov/genomes/x")
 
@@ -161,7 +163,9 @@ def test_a_redirect_to_another_host_is_refused_and_not_followed(server, monkeypa
     assert [r["path"] for r in server.requests] == ["/start"]
 
 
-@pytest.mark.parametrize("target", ["http://ftp.ncbi.nlm.nih.gov/x", "https://example.org/x", "file:///etc/passwd"])
+@pytest.mark.parametrize(
+    "target", ["http://ftp.ncbi.nlm.nih.gov/x", "https://example.org/x", "file:///etc/passwd", "https://evil.example\\.ncbi.nlm.nih.gov/x"]
+)
 def test_a_redirect_leaves_https_and_the_known_hosts_only_when_refused(server, target):
     url = server.add("/start", b"", responses=[(302, {"Location": target})])
     client, _ = make_client()
