@@ -40,7 +40,7 @@ A coverage filter SHALL be sent to ENA as a base count range, computed in decima
 - **THEN** the query holds `base_count>=482853040`
 
 ### Requirement: FASTQ files over https with checksums
-Each run item SHALL list its FASTQ files as https URLs with `fastq_bytes` and `fastq_md5` from ENA. A run without FASTQ files SHALL be left out with a note, and SHALL NOT take a place in the result: the source SHALL go on down the ranked list, 50 runs per request, until it has `max_results` runs with files, the list ends, or it has checked 1,000 runs, and SHALL then say how many runs it checked. When more than 10 runs are left out for this reason, one note SHALL give their count.
+Each run item SHALL list its FASTQ files as https URLs with `fastq_bytes` and `fastq_md5` from ENA. A run without FASTQ files SHALL be left out with a note, and SHALL NOT take a place in the result: the source SHALL go on down the ranked list, 50 runs per request, until it has `max_results` runs with files, the list ends, or it has checked 1,000 runs, and SHALL then say how many runs it checked. When more than 10 runs are left out for this reason, one note SHALL give their count. When more than 10 runs are left out because ENA gave no usable details for them, the first 10 notes SHALL be followed by one note with the count of the rest.
 
 #### Scenario: Best run without files
 - **WHEN** the best ranked run has no FASTQ files and `max_results` is 1

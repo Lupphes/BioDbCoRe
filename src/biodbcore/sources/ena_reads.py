@@ -94,6 +94,8 @@ class EnaReads:
                     without.append(item)
                 elif len(items) < limit:
                     items.append(item)
+        if len(notes) > MAX_NOTES:
+            notes = notes[:MAX_NOTES] + [f"{len(notes) - MAX_NOTES:,} more runs are left out for one of the reasons above."]
         notes += self._with_files(without)[1]
         if len(items) < limit and checked < len(ranked):
             notes.append(f"Checked the first {checked:,} of {len(ranked):,} runs for FASTQ files.")

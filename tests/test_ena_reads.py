@@ -269,3 +269,18 @@ def test_many_runs_without_files_give_one_count_and_a_bounded_number_of_requests
         "1,000 runs are left out: ENA lists no FASTQ files for them.",
         "Checked the first 1,000 of 1,200 runs for FASTQ files.",
     ]
+
+
+def test_many_runs_without_details_give_a_bounded_number_of_notes(server):
+    table = [
+        {"run_accession": f"SRR{n:07d}", "library_strategy": "WGS", "instrument_platform": "ILLUMINA", "base_count": str(n)}
+        for n in range(1, 61)
+    ]
+    serve(server, tsv(table))
+    search = server.routes["/ena/search"].handler
+    server.routes["/ena/search"].handler = lambda q: search(q).split("\n", 1)[0] + "\n" if q["fields"] != RANK_FIELDS else search(q)
+    answer = find(server, limit=2)
+    assert answer.items == []
+    assert answer.notes == [f"SRR{n:07d} is left out: ENA gave no details for it." for n in range(60, 50, -1)] + [
+        "50 more runs are left out for one of the reasons above."
+    ]
