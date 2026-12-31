@@ -549,3 +549,21 @@ def test_a_rebuild_removes_a_finder_file_from_the_database_folder(proteins):
     proteins.write_bytes(gzip.compress(f">sp|Q99999|NEW_TEST New protein\n{query}\n".encode()))
     assert blast.search(query, proteins).built is True
     assert not (folder / ".DS_Store").exists()
+
+
+def test_a_rebuild_keeps_a_file_put_into_the_database_folder_during_the_build(proteins, monkeypatch):
+    query = PROTEINS["sp|P00330|ADH1_YEAST"]
+    blast.search(query, proteins)
+    folder = proteins.with_name("proteins.fasta.gz.blastdb")
+    proteins.write_bytes(gzip.compress(f">sp|Q99999|NEW_TEST New protein\n{query}\n".encode()))
+    original = blast._make_database
+
+    def build_then_add_a_file(*arguments, **keywords):
+        original(*arguments, **keywords)
+        (folder / "x.vcf").write_text("keep")
+
+    monkeypatch.setattr(blast, "_make_database", build_then_add_a_file)
+    with pytest.raises(BioDbCoReError, match="holds files that BioDbCoRe did not make"):
+        blast.search(query, proteins)
+    assert (folder / "x.vcf").read_text() == "keep"
+    assert not list(proteins.parent.glob("*.building-*"))
