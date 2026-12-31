@@ -223,3 +223,49 @@ def test_coverage_too_large_for_a_number_is_refused():
 def test_decimal_coverage_keeps_the_exact_boundary():
     filters = {"minimum_coverage": 1.1, "maximum_coverage": 1.1, "genome_size_ungapped": 100}
     assert EnaReads().query_text(4932, filters) == "tax_eq(4932) AND base_count>=110 AND base_count<=110"
+
+
+def _without_files(server, accessions):
+    search = server.routes["/ena/search"].handler
+
+    def answer(q):
+        found = search(q)
+        if q["fields"] == RANK_FIELDS:
+            return found
+        table = rows(found)
+        for row in table:
+            if row["run_accession"] in accessions:
+                row["fastq_ftp"] = row["fastq_bytes"] = row["fastq_md5"] = ""
+        return tsv(table)
+
+    server.routes["/ena/search"].handler = answer
+
+
+def test_runs_without_files_do_not_use_up_places_in_the_result(server):
+    table = [
+        {"run_accession": f"SRR{n}", "library_strategy": "WGS", "instrument_platform": "ILLUMINA", "base_count": str(n)}
+        for n in (1, 2, 3)
+    ]
+    serve(server, tsv(table))
+    _without_files(server, {"SRR3", "SRR2"})
+    answer = find(server, limit=1)
+    assert [i.accession for i in answer.items] == ["SRR1"]
+    assert answer.total == 3
+    assert answer.notes == ["SRR3 is left out: ENA lists no FASTQ files for it.", "SRR2 is left out: ENA lists no FASTQ files for it."]
+
+
+def test_many_runs_without_files_give_one_count_and_a_bounded_number_of_requests(server):
+    table = [
+        {"run_accession": f"SRR{n:07d}", "library_strategy": "WGS", "instrument_platform": "ILLUMINA", "base_count": str(n)}
+        for n in range(1, 1201)
+    ]
+    serve(server, tsv(table))
+    _without_files(server, {row["run_accession"] for row in table})
+    answer = find(server, limit=2)
+    detail_queries = [q for q in queries(server, "/ena/search") if q.startswith("run_accession=")]
+    assert answer.items == [] and answer.total == 1200
+    assert len(detail_queries) == 20
+    assert answer.notes == [
+        "1,000 runs are left out: ENA lists no FASTQ files for them.",
+        "Checked the first 1,000 of 1,200 runs for FASTQ files.",
+    ]

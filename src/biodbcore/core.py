@@ -123,9 +123,11 @@ def find(
     if len(result.warnings) == len(serving):
         raise SourceError("\n".join(result.warnings))
     result.items = result.items[:max_results]
+    names = ", ".join(result.searched)
     if result.total == 0:
-        names = ", ".join(result.searched)
         result.message = f"No {kind} found for {found} in {names}."
+    elif not result.items:
+        result.message = f"None of the {result.total:,} {kind} found for {found} in {names} can be fetched."
     return result
 
 

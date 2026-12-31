@@ -591,3 +591,13 @@ def test_long_source_notes_in_the_unknown_item_error_are_cut():
     with pytest.raises(UsageError) as error:
         core.resolve_item("uniprot:Q15086", [Inactive("uniprot", Kind.PROTEIN, prefix="Q")], CLIENT)
     assert str(error.value) == "Unknown item: uniprot:Q15086. " + ("Q15086 is inactive: " + "x" * 500)[: core.TEXT_LIMIT]
+
+
+def test_a_positive_total_without_usable_items_has_a_message():
+    class Empty(Stub):
+        def find(self, query, client, limit):
+            return SourceAnswer([], 3, ["3 runs are left out: ENA lists no FASTQ files for them."])
+
+    result = find(Empty("ena-reads", Kind.READS), kind="reads", organism="Escherichia coli")
+    assert result.items == [] and result.total == 3
+    assert result.message == "None of the 3 reads found for Escherichia coli (562) in ena-reads can be fetched."

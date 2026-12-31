@@ -250,7 +250,7 @@ def test_notes_are_shown_when_no_item_is_left(run, server):
     rank = "run_accession\tlibrary_strategy\tinstrument_platform\tbase_count\nSRR1\tWGS\tILLUMINA\t10\n"
     server.add("/ena/search", handler=lambda q: rank if q["fields"].startswith("run_accession,library") else "")
     code, out, err = run("find", "--kind", "reads", "--taxonomy_id", "4932")
-    assert (code, out) == (0, "SRR1 is left out: ENA gave no details for it.\n")
+    assert (code, out) == (0, "SRR1 is left out: ENA gave no details for it.\nNone of the 1 reads found for Saccharomyces cerevisiae (4932) in ena-reads can be fetched.\n")
 
 
 @pytest.mark.parametrize(
@@ -276,7 +276,7 @@ def test_long_reads_ranking_prints_a_progress_line_on_stderr(run, server, monkey
     rank = "run_accession\tlibrary_strategy\tinstrument_platform\tbase_count\nSRR1\tWGS\tILLUMINA\t10\n"
     server.add("/ena/search", handler=lambda q: rank if q["fields"].startswith("run_accession,library") else "")
     code, out, err = run("find", "--kind", "reads", "--taxonomy_id", "4932")
-    assert (code, out, err) == (0, "SRR1 is left out: ENA gave no details for it.\n", expected)
+    assert (code, out, err) == (0, "SRR1 is left out: ENA gave no details for it.\nNone of the 1 reads found for Saccharomyces cerevisiae (4932) in ena-reads can be fetched.\n", expected)
 
 
 def test_serve_without_data_folder_exits_2_and_does_not_start(monkeypatch, capsys):

@@ -13,6 +13,8 @@ from .ena import PORTAL, count, remote_files, search, search_counted
 log = logging.getLogger(__name__)
 
 DETAIL_BATCH = 50
+MAX_CHECKED = 1000
+MAX_NOTES = 10
 PROGRESS_FROM = 10_000
 MAX_RUNS = 500_000
 RANK_FIELDS = ("run_accession", "library_strategy", "instrument_platform", "base_count")
@@ -74,24 +76,35 @@ class EnaReads:
         if total >= PROGRESS_FROM:
             log.info("Ranking %s runs from ENA. A long list can take minutes.", f"{total:,}")
         ranked = sorted(search_counted(client, self.portal, "read_run", text, RANK_FIELDS, total), key=rank_key)
-        top = [row["run_accession"] for row in ranked[:limit]]
-        rows = {}
-        for start in range(0, len(top), DETAIL_BATCH):
-            wanted = " OR ".join(f'run_accession="{accession}"' for accession in top[start : start + DETAIL_BATCH])
-            rows |= {row["run_accession"]: row for row in search(client, self.portal, "read_run", wanted, FIELDS)}
-        items, notes = [], []
-        for accession in top:
-            try:
-                if accession not in rows:
-                    raise SourceError("ENA gave no details for it.")
-                items.append(self._item(rows[accession]))
-            except SourceError as error:
-                notes.append(f"{accession} is left out: {error}")
-        items, without = self._with_files(items)
-        return SourceAnswer(items, len(ranked), notes + without)
+        items, notes, without, checked = [], [], [], 0
+        while len(items) < limit and checked < min(len(ranked), MAX_CHECKED):
+            batch = [row["run_accession"] for row in ranked[checked : checked + DETAIL_BATCH]]
+            checked += len(batch)
+            wanted = " OR ".join(f'run_accession="{accession}"' for accession in batch)
+            rows = {row["run_accession"]: row for row in search(client, self.portal, "read_run", wanted, FIELDS)}
+            for accession in batch:
+                try:
+                    if accession not in rows:
+                        raise SourceError("ENA gave no details for it.")
+                    item = self._item(rows[accession])
+                except SourceError as error:
+                    notes.append(f"{accession} is left out: {error}")
+                    continue
+                if not item.files:
+                    without.append(item)
+                elif len(items) < limit:
+                    items.append(item)
+        notes += self._with_files(without)[1]
+        if len(items) < limit and checked < len(ranked):
+            notes.append(f"Checked the first {checked:,} of {len(ranked):,} runs for FASTQ files.")
+        return SourceAnswer(items, len(ranked), notes)
 
     def _with_files(self, items):
-        notes = [f"{item.accession} is left out: ENA lists no FASTQ files for it." for item in items if not item.files]
+        without = [item for item in items if not item.files]
+        if len(without) > MAX_NOTES:
+            notes = [f"{len(without):,} runs are left out: ENA lists no FASTQ files for them."]
+        else:
+            notes = [f"{item.accession} is left out: ENA lists no FASTQ files for it." for item in without]
         return [item for item in items if item.files], notes
 
     def query_text(self, taxonomy_id, filters):
