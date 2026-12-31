@@ -183,7 +183,7 @@ CLI options use underscores, like the 0.1.3 options.
 - **ToolUniverse (`mims-harvard/ToolUniverse`):** a user who installs `biodbcore[tooluniverse]` gets the BioDbCoRe tools in ToolUniverse through its plugin entry point. Nothing changes in that repository. A contribution there is task 6.1 and needs the owner's go and wording.
 - **Data sources:** fewer bytes from NCBI (no 263 MB summary per run). The tool stays under each published rate limit.
 - **People's data:** none. The tool sends no name, email or key unless the user sets `NCBI_API_KEY`.
-- **GitHub:** workflows change. Merging this plan to master starts both publish workflows once with unchanged code, because they run on every push. 💡 likely correct: they publish 0.1.3 again under new tags.
+- **GitHub:** workflows change. The publish workflows run only on a tag `v*`, so a merge to master publishes nothing.
 - **Other repositories:** none.
 
 ## Writes and sends
@@ -369,8 +369,8 @@ ToolUniverse tools (model input): `BioDbCoRe_find_data`, `BioDbCoRe_fetch_data`,
       "organism": {"type": ["string", "null"], "description": "Scientific name, for example Saccharomyces cerevisiae"},
       "taxonomy_id": {"type": ["integer", "null"], "description": "NCBI taxonomy id"},
       "accession": {"type": ["string", "null"], "description": "GCF_, GCA_, SRR, ERR, DRR, ERZ or PRJEB accession, UniProt accession such as P00330, AlphaFold id such as AF-P00330-F1, or PDB id such as 4W6Z"},
-      "filters": {"type": ["object", "null"], "description": "Read filters: instrument_platform, library_strategy, minimum_coverage, maximum_coverage, genome_size_ungapped, include_subtaxa"},
-      "max_results": {"type": ["integer", "null"], "description": "Most items to return, default 10"}
+      "filters": {"type": ["object", "null"], "description": "Read filters, only for kind reads with organism or taxonomy_id: include_subtaxa (true or false), instrument_platform (text, for example ILLUMINA), library_strategy (text, for example WGS), minimum_coverage and maximum_coverage (numbers, need genome_size_ungapped), genome_size_ungapped (whole number of bases). Other names are refused."},
+      "max_results": {"type": ["integer", "null"], "description": "Most items to return, 1 to 100, default 10"}
     },
     "required": []
   }
@@ -404,7 +404,6 @@ A result is `{"status": "success", "data": {"items": [...], "total": 1}}` or `{"
 - ⚠️ The FTP file name pattern `<accession>_<name>_genomic.fna.gz` for every assembly: checked for GCF_000146045.2 only.
 - ⚠️ Claude Code and Claude Desktop as MCP clients: not run. The official MCP Python SDK client ran over stdio.
 - 💡 Windows: no POSIX-only call is planned, but nothing runs on Windows.
-- 💡 A plain push to master republishes 0.1.3: the workflow files say so, no run was watched.
 
 ## Improvements (not needed for version 1)
 
