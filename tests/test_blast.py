@@ -139,6 +139,7 @@ def test_left_build_folder_and_old_database_are_replaced(proteins, builds):
     left = proteins.with_name("proteins.fasta.gz.blastdb.building-a1b2_c3d")
     left.mkdir()
     (left / "db.pin").write_text("half")
+    (left / blast.BUILDING_MARK).touch()
     old = proteins.with_name("proteins.fasta.gz.blastdb")
     old.mkdir()
     (old / "stamp.json").write_text('{"bytes": 1, "mtime_ns": 1, "dbtype": "prot"}')
@@ -324,17 +325,25 @@ def test_letters_before_the_header_are_refused(proteins):
 
 
 def test_folders_that_blast_did_not_make_are_kept(proteins):
-    mine = proteins.with_name("proteins.fasta.gz.blastdb.building-backup")
-    mine.mkdir()
-    (mine / "notes.txt").write_text("keep")
+    mine = [proteins.with_name(f"proteins.fasta.gz.blastdb.building-{suffix}") for suffix in ("backup", "20261231")]
+    for folder in mine:
+        folder.mkdir()
+        (folder / "notes.txt").write_text("keep")
     assert blast.search(PROTEINS["sp|P00330|ADH1_YEAST"], proteins).built is True
-    assert (mine / "notes.txt").read_text() == "keep"
+    assert [(folder / "notes.txt").read_text() for folder in mine] == ["keep", "keep"]
 
 
-def test_database_folder_without_a_stamp_is_not_replaced(proteins):
+@pytest.mark.parametrize("stamp", [None, "not json", '{"backup": true}', "link"])
+def test_database_folder_without_a_stamp_is_not_replaced(proteins, tmp_path, stamp):
     folder = proteins.with_name("proteins.fasta.gz.blastdb")
     folder.mkdir()
     (folder / "notes.txt").write_text("keep")
+    if stamp == "link":
+        outside = tmp_path / "outside.json"
+        outside.write_text('{"bytes": 1, "mtime_ns": 1, "dbtype": "prot"}')
+        (folder / "stamp.json").symlink_to(outside)
+    elif stamp is not None:
+        (folder / "stamp.json").write_text(stamp)
     with pytest.raises(BioDbCoReError) as error:
         blast.search(PROTEINS["sp|P00330|ADH1_YEAST"], proteins)
     assert str(error.value) == "proteins.fasta.gz.blastdb was not made by BioDbCoRe. Move it away, and the next search builds the database."
@@ -369,3 +378,64 @@ def test_huge_evalue_and_long_file_name_are_refused(proteins, tmp_path):
     with pytest.raises(UsageError) as error:
         blast.search("MSIPETQKGV", tmp_path / ("x" * 300))
     assert str(error.value) == f"No such FASTA file: {'x' * 300}."
+
+
+def test_hits_are_ordered_by_score_across_sequences(tmp_path):
+    rng = random.Random(5)
+    piece = [rng.choice("ACGT") for _ in range(600)]
+
+    def mutated(share):
+        copy = list(piece)
+        for index in rng.sample(range(600), int(600 * share)):
+            copy[index] = rng.choice([base for base in "ACGT" if base != copy[index]])
+        return copy
+
+    chr_a = [rng.choice("ACGT") for _ in range(20_000)]
+    chr_a[2000:2600], chr_a[12000:12600] = piece, mutated(0.2)
+    chr_b = [rng.choice("ACGT") for _ in range(20_000)]
+    chr_b[5000:5600] = mutated(0.05)
+    genome = write_gzip(tmp_path / "two.fna.gz", f">chrA\n{''.join(chr_a)}\n>chrB\n{''.join(chr_b)}\n")
+    hits = blast.search("".join(piece), genome).hits
+    assert [(h.subject, h.subject_start // 100) for h in hits][:3] == [("chrA", 20), ("chrB", 50), ("chrA", 120)]
+    assert [h.subject for h in blast.search("".join(piece), genome, max_hits=2).hits] == ["chrA", "chrB"]
+
+
+def test_stopped_copy_ends_makeblastdb(proteins, monkeypatch, tmp_path):
+    pid_file = tmp_path / "pid"
+
+    def waiting(fasta, dbtype, out):
+        return [sys.executable, "-c", f"import os, time; open({str(pid_file)!r}, 'w').write(str(os.getpid())); time.sleep(60)"]
+
+    def interrupted(source, target):
+        while not pid_file.exists() or not pid_file.read_text():
+            pass
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(blast, "_build_command", waiting)
+    monkeypatch.setattr(blast.shutil, "copyfileobj", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        blast.search(PROTEINS["sp|P00330|ADH1_YEAST"], proteins)
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(pid_file.read_text()), 0)
+
+
+def test_build_that_stops_reading_is_not_trusted(proteins, monkeypatch):
+    monkeypatch.setattr(blast, "_build_command", lambda fasta, dbtype, out: [sys.executable, "-c", "import sys; sys.stdin.close()"])
+    monkeypatch.setattr(blast, "TYPE_SAMPLE", 50)
+    proteins.write_bytes(gzip.compress((DATA / "proteins.fasta").read_bytes() * 2000))
+    with pytest.raises(BioDbCoReError, match=r"^makeblastdb stopped reading proteins\.fasta\.gz"):
+        blast.search(PROTEINS["sp|P00330|ADH1_YEAST"], proteins)
+    assert not proteins.with_name("proteins.fasta.gz.blastdb").exists()
+
+
+def test_temporary_folder_with_a_space_works(proteins, monkeypatch, tmp_path):
+    spaced = tmp_path / "My Temporary Files"
+    spaced.mkdir()
+    monkeypatch.setattr(blast.tempfile, "tempdir", str(spaced))
+    assert blast.search(PROTEINS["sp|P00330|ADH1_YEAST"], proteins).hits[0].subject == "sp|P00330|ADH1_YEAST"
+
+
+def test_fasta_with_old_mac_line_ends_is_protein(tmp_path):
+    fasta = tmp_path / "mac.fasta"
+    fasta.write_bytes((DATA / "proteins.fasta").read_bytes().replace(b"\n", b"\r"))
+    assert blast._database_type(fasta) == "prot"

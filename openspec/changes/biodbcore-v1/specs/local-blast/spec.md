@@ -54,7 +54,7 @@ The BLAST tool SHALL accept one query sequence of at most 100,000 letters, with 
 
 #### Scenario: Unreadable FASTA file
 - **WHEN** the FASTA file is a broken gzip file, or breaks after its first 100,000 letters
-- **THEN** the search fails with "Cannot read <file>:" and the reason, exit 1, and leaves no database
+- **THEN** the search fails with "Cannot read <file>:" and the reason, exit 1, and leaves no new database
 
 #### Scenario: Too many hits asked
 - **WHEN** `max_hits` is 1000

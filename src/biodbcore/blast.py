@@ -1,4 +1,5 @@
 import gzip
+import io
 import json
 import logging
 import math
@@ -28,6 +29,8 @@ PROGRAMS = {("prot", "prot"): "blastp", ("nucl", "nucl"): "blastn", ("prot", "nu
 COLUMNS = "sseqid pident length mismatch gapopen qstart qend sstart send evalue bitscore stitle"
 TITLE_LIMIT = 200
 SHORT_DNA = 50
+STAMP_KEYS = {"bytes", "mtime_ns", "dbtype"}
+BUILDING_MARK = "biodbcore-building"
 
 log = logging.getLogger(__name__)
 
@@ -69,6 +72,7 @@ class BlastResult:
 
 class BlastLocal:
     name = "blast-local"
+    description = "Run local BLAST+ for one sequence against a FASTA file in the data folder. Returns the top hits."
 
 
 def search(query, database, max_hits=DEFAULT_MAX_HITS, evalue=DEFAULT_EVALUE):
@@ -82,9 +86,9 @@ def search(query, database, max_hits=DEFAULT_MAX_HITS, evalue=DEFAULT_EVALUE):
         if shutil.which(name) is None:
             raise UsageError(INSTALL)
     folder = fasta.with_name(fasta.name + ".blastdb")
-    if folder.is_symlink():
-        raise BlastError(f"{folder.name} is a link. Remove it, and the next search builds the database again.")
     try:
+        if folder.is_symlink():
+            raise BlastError(f"{folder.name} is a link. Remove it, and the next search builds the database again.")
         with FileLock(str(folder) + ".lock", timeout=LOCK_SECONDS):
             built = _ensure_database(fasta, folder, dbtype)
             hits = _run_search(program, folder / "db", letters, max_hits, evalue, dbtype)
@@ -156,17 +160,17 @@ def _database_type(fasta):
         raise UsageError(f"No such FASTA file: {fasta.name}.")
     sample, first = [], None
     try:
-        with _open(fasta) as lines:
+        with _open(fasta) as stream, io.TextIOWrapper(stream, encoding="ascii", errors="replace") as lines:
             for line in lines:
                 if first is None and line.strip():
                     first = line
-                if not line.startswith(b">"):
-                    sample.append(b"".join(line.split()).upper().decode("ascii", errors="replace"))
+                if not line.startswith(">"):
+                    sample.append("".join(line.split()).upper())
                 if sum(map(len, sample)) >= TYPE_SAMPLE:
                     break
     except (OSError, EOFError, zlib.error) as error:
         raise _unreadable(fasta, error) from None
-    if first is None or not first.startswith(b">"):
+    if first is None or not first.startswith(">"):
         raise UsageError(f"{fasta.name} is not a FASTA file.")
     return _sequence_type("".join(sample))
 
@@ -179,19 +183,19 @@ def _stamp(fasta, dbtype):
 def _ensure_database(fasta, folder, dbtype):
     left_behind = re.compile(re.escape(folder.name) + r"\.building-[a-z0-9_]{8}")
     for left in fasta.parent.iterdir():
-        if left_behind.fullmatch(left.name) and left.is_dir() and not left.is_symlink():
+        mark = left / BUILDING_MARK
+        if left_behind.fullmatch(left.name) and not left.is_symlink() and mark.is_file() and not mark.is_symlink():
             shutil.rmtree(left, ignore_errors=True)
     stamp = _stamp(fasta, dbtype)
-    try:
-        if json.loads((folder / "stamp.json").read_text()) == stamp:
-            return False
-    except (OSError, ValueError):
-        pass
-    if folder.exists() and not (folder / "stamp.json").exists():
+    found = _own_stamp(folder)
+    if found == stamp:
+        return False
+    if found is None and folder.exists():
         raise BlastError(f"{folder.name} was not made by BioDbCoRe. Move it away, and the next search builds the database.")
     log.info("Building the BLAST database of %s.", fasta.name)
     building = Path(tempfile.mkdtemp(prefix=folder.name + ".building-", dir=fasta.parent))
     try:
+        (building / BUILDING_MARK).touch()
         _make_database(fasta, dbtype, building / "db")
         (building / "stamp.json").write_text(json.dumps(stamp))
         shutil.rmtree(folder, ignore_errors=True)
@@ -201,6 +205,17 @@ def _ensure_database(fasta, folder, dbtype):
     return True
 
 
+def _own_stamp(folder):
+    path = folder / "stamp.json"
+    try:
+        if path.is_symlink():
+            return None
+        found = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    return found if isinstance(found, dict) and set(found) == STAMP_KEYS else None
+
+
 def _build_command(fasta, dbtype, out):
     return ["makeblastdb", "-in", "-", "-dbtype", dbtype, "-out", str(out), "-title", "biodbcore"]
 
@@ -208,7 +223,8 @@ def _build_command(fasta, dbtype, out):
 @contextmanager
 def _without_spaces(folder):
     # BLAST+ splits a database path at spaces, so it gets a link to the folder from a new temporary folder.
-    with tempfile.TemporaryDirectory(prefix="biodbcore-blast-") as home:
+    home = None if " " not in tempfile.gettempdir() else "/tmp"
+    with tempfile.TemporaryDirectory(prefix="biodbcore-blast-", dir=home) as home:
         link = Path(home) / "db"
         link.symlink_to(folder, target_is_directory=True)
         yield link
@@ -217,21 +233,32 @@ def _without_spaces(folder):
 def _make_database(fasta, dbtype, out):
     with tempfile.TemporaryFile() as errors, _without_spaces(out.parent) as place:
         process = subprocess.Popen(_build_command(fasta, dbtype, place / out.name), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=errors)
+        stopped_reading = False
         try:
-            with _open(fasta) as stream:
-                shutil.copyfileobj(stream, process.stdin)
-            process.stdin.close()
-        except BrokenPipeError:
-            pass
+            try:
+                with _open(fasta) as stream:
+                    shutil.copyfileobj(stream, process.stdin)
+                process.stdin.close()
+            except BrokenPipeError:
+                stopped_reading = True
+            code = process.wait()
         except (OSError, EOFError, zlib.error) as error:
-            process.kill()
-            process.wait()
+            _end(process)
             raise _unreadable(fasta, error) from None
-        code = process.wait()
+        except BaseException:
+            _end(process)
+            raise
         errors.seek(0)
         text = errors.read().decode(errors="replace")
     if code != 0:
         raise BlastError(f"makeblastdb failed for {fasta.name} (exit {code}): {_last_line(text)}")
+    if stopped_reading:
+        raise BlastError(f"makeblastdb stopped reading {fasta.name} before its end.")
+
+
+def _end(process):
+    process.kill()
+    process.wait()
 
 
 def _task(program, letters):
