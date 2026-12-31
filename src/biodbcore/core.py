@@ -266,10 +266,10 @@ def resolve_item(item, available, client):
 def _ask(source, query, client, limit):
     try:
         answer = source.find(query, client, limit)
+        for found in answer.items:
+            _check_item(source, found)
     except UNREADABLE as error:
         raise SourceError(f"{source.name} gave an answer that BioDbCoRe cannot read ({type(error).__name__}).") from error
-    for found in answer.items:
-        _check_item(source, found)
     return answer
 
 

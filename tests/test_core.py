@@ -574,3 +574,10 @@ def test_two_files_of_one_item_that_take_the_same_place_are_a_source_error(serve
     with pytest.raises(SourceError, match=r"^v gave the file names .* for X1, which take the same place in the data folder\.$"):
         core.fetch("v:X1", outdir=tmp_path, client=CLIENT, sources=[source])
     assert server.requests == []
+
+
+def test_a_malformed_item_of_one_source_is_a_warning_and_the_other_source_answers():
+    broken = Stub("b", Kind.GENOME, [Item("b", "X2", Kind.GENOME, "t", (None,))])
+    result = find(broken, Stub("g", Kind.GENOME, [item("g", "X1")]), kind="genome", organism="Escherichia coli")
+    assert [i.accession for i in result.items] == ["X1"]
+    assert result.warnings == ["b failed: b gave an answer that BioDbCoRe cannot read (AttributeError)."]

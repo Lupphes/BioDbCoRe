@@ -25,7 +25,7 @@ A plugin that fails to load SHALL give one warning on stderr that names it, and 
 - **THEN** stderr names the plugin and `find` answers from the other sources
 
 ### Requirement: Answers of a plugin source are checked
-Each item of a plugin source SHALL have an accession that the source accepts, safe single file names and file sizes of 0 or more bytes; otherwise its whole answer SHALL give a source error that names it. A plugin source that sets `hosts` (domain names, or origins such as `http://127.0.0.1:8000`) SHALL also have its file addresses checked as for a built-in source. A plugin source without `hosts` keeps the addresses it gives.
+Each item of a plugin source SHALL have an accession that the source accepts, safe single file names and file sizes of 0 or more bytes; otherwise its whole answer SHALL give a source error that names it. An answer that BioDbCoRe cannot read, such as a file entry that is not a file, SHALL give the same source error, so that the other sources still answer. A plugin source that sets `hosts` (domain names, or origins such as `http://127.0.0.1:8000`) SHALL also have its file addresses checked as for a built-in source. A plugin source without `hosts` keeps the addresses it gives.
 
 #### Scenario: Unsafe file name
 - **WHEN** a plugin source gives the file name `..`
