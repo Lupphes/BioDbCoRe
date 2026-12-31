@@ -91,6 +91,19 @@ def test_more_analyses_than_the_limit_are_refused_before_the_rows_are_read(serve
     assert sent(server, "/ena/search") == []
 
 
+def test_an_exact_analysis_with_bad_file_metadata_is_a_source_error(server):
+    import pytest
+
+    from biodbcore.errors import SourceError
+
+    header, row = saved("ena/variants-ERZ290008.tsv").strip().splitlines()
+    columns = header.split("\t")
+    broken = row.split("\t")
+    broken[columns.index("submitted_md5")] = "aa;bb;cc"
+    with pytest.raises(SourceError, match=r"^ENA lists 2 files with 2 sizes and 3 MD5 values"):
+        find(server, "\n".join([header, "\t".join(broken)]) + "\n", Query(accession="ERZ290008"))
+
+
 def test_a_study_with_more_analyses_than_the_limit_is_refused_before_the_rows_are_read(server):
     import pytest
 

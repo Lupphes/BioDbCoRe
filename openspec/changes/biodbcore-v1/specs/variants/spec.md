@@ -22,7 +22,11 @@ The variants source SHALL search ENA analyses of type `SEQUENCE_VARIATION` under
 - **THEN** the answer has zero items, no error, and the CLI prints `No variants found for Escherichia coli (562) in ena-variants.`
 
 ### Requirement: VCF by analysis or study accession
-The variants source SHALL accept an ERZ analysis accession and a PRJEB study accession.
+The variants source SHALL accept an ERZ analysis accession and a PRJEB study accession. For an ERZ accession, a row with file data that BioDbCoRe cannot read SHALL be a source error (exit 1), not "nothing found"; for a study or a taxon, such a row SHALL be left out with a note. A row of ENA with another number of cells than the header SHALL be a source error; ENA keeps empty last cells, so a file without an MD5 from ENA stays allowed and is marked as not checked.
+
+#### Scenario: Unreadable analysis row
+- **WHEN** ENA lists ERZ290008 with two files, two sizes and three MD5 values
+- **THEN** `biodbcore fetch ena-variants:ERZ290008` fails with exit 1 and the message names the counts
 
 #### Scenario: Study accession
 - **WHEN** the user finds `PRJEB13488`

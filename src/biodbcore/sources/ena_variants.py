@@ -35,7 +35,7 @@ class EnaVariants:
         refuse_unless_accepted(self, query.accession)
         if query.accession and query.accession.startswith("ERZ"):
             text = f'analysis_accession="{query.accession}"'
-            return self._answer(search(client, self.portal, "analysis", text, FIELDS), limit)
+            return self._answer(search(client, self.portal, "analysis", text, FIELDS), limit, exact=True)
         if query.accession:
             text = f'study_accession="{query.accession}" AND {VARIATION}'
         else:
@@ -47,12 +47,14 @@ class EnaVariants:
             raise UsageError(f"{expected:,} variant analyses match. The limit is {MAX_ANALYSES:,}. Give a narrower taxon or a study accession.")
         return self._answer(search_counted(client, self.portal, "analysis", text, FIELDS, expected), limit)
 
-    def _answer(self, rows, limit):
+    def _answer(self, rows, limit, exact=False):
         items, notes = [], []
         for row in rows:
             try:
                 item = self._item(row)
             except SourceError as error:
+                if exact:
+                    raise
                 notes.append(f"{row.get('analysis_accession')} is left out: {error}")
                 continue
             if item:
