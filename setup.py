@@ -31,6 +31,7 @@ setup(
             "alphafold = biodbcore.sources.alphafold:Alphafold",
             "rcsb = biodbcore.sources.rcsb:Rcsb",
         ],
+        "biodbcore.tools": ["blast-local = biodbcore.blast:BlastLocal"],
         "tooluniverse.plugins": ["biodbcore = biodbcore.tooluniverse"],
     },
     python_requires=">=3.11",

@@ -1,0 +1,234 @@
+import gzip
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from filelock import FileLock, Timeout
+
+from .errors import BioDbCoReError, UsageError
+
+INSTALL = "BLAST+ is not installed. Install it with: conda install -c bioconda blast"
+MAX_LETTERS = 100_000
+MAX_HITS = 100
+DEFAULT_MAX_HITS = 10
+DEFAULT_EVALUE = 1e-5
+LOCK_SECONDS = 600
+TYPE_SAMPLE = 100_000
+DNA_LETTERS = set("ACGTUN")
+PROGRAMS = {("prot", "prot"): "blastp", ("nucl", "nucl"): "blastn", ("prot", "nucl"): "tblastn", ("nucl", "prot"): "blastx"}
+COLUMNS = "sseqid pident length mismatch gapopen qstart qend sstart send evalue bitscore stitle"
+TITLE_LIMIT = 200
+
+
+class BlastError(BioDbCoReError):
+    exit_code = 1
+
+
+@dataclass(frozen=True)
+class Hit:
+    subject: str
+    title: str
+    identity: float
+    length: int
+    mismatches: int
+    gaps: int
+    query_start: int
+    query_end: int
+    subject_start: int
+    subject_end: int
+    strand: str | None
+    evalue: float
+    bitscore: float
+
+
+@dataclass
+class BlastResult:
+    program: str
+    database: str
+    query_letters: int
+    built: bool
+    evalue: float
+    max_hits: int
+    hits: list = field(default_factory=list)
+
+    def to_dict(self):
+        return asdict(self)
+
+
+class BlastLocal:
+    name = "blast-local"
+    description = "Run local BLAST+ for one sequence against a FASTA file. Returns the top hits."
+
+
+def search(query, database, max_hits=DEFAULT_MAX_HITS, evalue=DEFAULT_EVALUE):
+    letters = _query_letters(query)
+    max_hits = _max_hits(max_hits)
+    evalue = _evalue(evalue)
+    fasta = Path(database).absolute()
+    dbtype = _database_type(fasta)
+    program = PROGRAMS[(_sequence_type(letters), dbtype)]
+    for name in ("makeblastdb", program):
+        if shutil.which(name) is None:
+            raise UsageError(INSTALL)
+    folder = fasta.with_name(fasta.name + ".blastdb")
+    try:
+        with FileLock(str(folder) + ".lock", timeout=LOCK_SECONDS):
+            built = _ensure_database(fasta, folder, dbtype)
+            hits = _run_search(program, folder / "db", letters, max_hits, evalue, dbtype)
+    except Timeout:
+        raise BlastError(f"The BLAST database of {fasta.name} is still in use after {LOCK_SECONDS // 60} minutes. Try again later.") from None
+    return BlastResult(program, str(fasta), len(letters), built, evalue, max_hits, hits)
+
+
+def _query_letters(query):
+    lines = str(query).splitlines()
+    headers = sum(1 for line in lines if line.startswith(">"))
+    if headers > 1:
+        raise UsageError(f"The query must be one sequence. It has {headers}.")
+    letters = "".join("".join(line.split()) for line in lines if not line.startswith(">"))
+    if not letters:
+        raise UsageError("The query has no sequence.")
+    wrong = re.search(r"[^A-Za-z*]", letters)
+    if wrong:
+        raise UsageError(f"The query may hold only sequence letters, not '{wrong.group()}'.")
+    if len(letters) > MAX_LETTERS:
+        raise UsageError(f"The query has {len(letters):,} letters. The most is {MAX_LETTERS:,}.")
+    return letters.upper()
+
+
+def _max_hits(value):
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= MAX_HITS:
+        raise UsageError(f"max_hits must be a whole number from 1 to {MAX_HITS}.")
+    return value
+
+
+def _evalue(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+        raise UsageError("evalue must be a number above 0, for example 1e-5.")
+    return float(value)
+
+
+def _sequence_type(letters):
+    sample = letters[:TYPE_SAMPLE]
+    return "nucl" if sum(1 for c in sample if c in DNA_LETTERS) >= 0.9 * len(sample) else "prot"
+
+
+def _open(fasta):
+    with open(fasta, "rb") as stream:
+        packed = stream.read(2) == b"\x1f\x8b"
+    return gzip.open(fasta, "rt") if packed else open(fasta, "rt")
+
+
+def _database_type(fasta):
+    if not fasta.is_file():
+        raise UsageError(f"No such FASTA file: {fasta.name}.")
+    sample, first = [], None
+    try:
+        with _open(fasta) as lines:
+            for line in lines:
+                if first is None and line.strip():
+                    first = line
+                if not line.startswith(">"):
+                    sample.append(line.strip().upper())
+                if sum(map(len, sample)) >= TYPE_SAMPLE:
+                    break
+    except (OSError, UnicodeDecodeError, EOFError):
+        first = None
+    if first is None or not first.startswith(">"):
+        raise UsageError(f"{fasta.name} is not a FASTA file.")
+    return _sequence_type("".join(sample))
+
+
+def _stamp(fasta, dbtype):
+    status = fasta.stat()
+    return {"bytes": status.st_size, "mtime_ns": status.st_mtime_ns, "dbtype": dbtype}
+
+
+def _ensure_database(fasta, folder, dbtype):
+    for left in fasta.parent.iterdir():
+        if left.name.startswith(folder.name + ".building-"):
+            shutil.rmtree(left, ignore_errors=True)
+    stamp = _stamp(fasta, dbtype)
+    try:
+        if json.loads((folder / "stamp.json").read_text()) == stamp:
+            return False
+    except (OSError, ValueError):
+        pass
+    building = Path(tempfile.mkdtemp(prefix=folder.name + ".building-", dir=fasta.parent))
+    try:
+        _make_database(fasta, dbtype, building / "db")
+        (building / "stamp.json").write_text(json.dumps(stamp))
+        shutil.rmtree(folder, ignore_errors=True)
+        os.replace(building, folder)
+    finally:
+        shutil.rmtree(building, ignore_errors=True)
+    return True
+
+
+def _build_command(fasta, dbtype, out):
+    return ["makeblastdb", "-in", "-", "-dbtype", dbtype, "-out", str(out), "-title", "biodbcore"]
+
+
+def _make_database(fasta, dbtype, out):
+    command = _build_command(fasta, dbtype, out)
+    with tempfile.TemporaryFile() as errors:
+        process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=errors, text=True)
+        try:
+            with _open(fasta) as lines:
+                for line in lines:
+                    process.stdin.write(line)
+            process.stdin.close()
+        except BrokenPipeError:
+            pass
+        code = process.wait()
+        errors.seek(0)
+        text = errors.read().decode(errors="replace")
+    if code != 0:
+        raise BlastError(f"makeblastdb failed for {fasta.name} (exit {code}): {_last_line(text)}")
+
+
+def _run_search(program, db, letters, max_hits, evalue, dbtype):
+    with tempfile.NamedTemporaryFile("w", suffix=".fa") as query:
+        query.write(f">query\n{letters}\n")
+        query.flush()
+        command = [
+            program, "-db", str(db), "-query", query.name, "-evalue", repr(evalue),
+            "-max_target_seqs", str(max_hits), "-max_hsps", "1", "-outfmt", f"6 {COLUMNS}",
+        ]
+        done = subprocess.run(command, capture_output=True, text=True)
+    if done.returncode != 0:
+        raise BlastError(f"{program} failed (exit {done.returncode}): {_last_line(done.stderr)}")
+    hits = []
+    for row in done.stdout.splitlines()[:max_hits]:
+        cells = row.split("\t")
+        start, end = int(cells[7]), int(cells[8])
+        strand = None if dbtype == "prot" else ("plus" if start <= end else "minus")
+        hits.append(
+            Hit(
+                subject=cells[0],
+                title=cells[11][:TITLE_LIMIT],
+                identity=float(cells[1]),
+                length=int(cells[2]),
+                mismatches=int(cells[3]),
+                gaps=int(cells[4]),
+                query_start=int(cells[5]),
+                query_end=int(cells[6]),
+                subject_start=start,
+                subject_end=end,
+                strand=strand,
+                evalue=float(cells[9]),
+                bitscore=float(cells[10]),
+            )
+        )
+    return hits
+
+
+def _last_line(text):
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return (lines[-1] if lines else "no message")[:TITLE_LIMIT]
