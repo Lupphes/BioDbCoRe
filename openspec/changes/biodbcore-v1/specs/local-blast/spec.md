@@ -65,7 +65,7 @@ The BLAST tool SHALL accept one query sequence of at most 100,000 letters, with 
 - **THEN** the search is refused with "evalue must be a number above 0 and at most 1000, for example 1e-5."
 
 ### Requirement: BLAST+ sends nothing and stops in time
-Every BLAST+ process SHALL run with `BLAST_USAGE_REPORT=false`. For an AI client, each BLAST+ process SHALL stop after `BIODBCORE_BLAST_TIMEOUT` seconds (default 600), and the error SHALL name the setting.
+Every BLAST+ process SHALL run with `BLAST_USAGE_REPORT=false`. For an AI client, each BLAST+ process SHALL stop after `BIODBCORE_BLAST_TIMEOUT` seconds (default 600, at most 604,800), and the error SHALL name the setting. Any other value of the setting SHALL give a usage error.
 
 #### Scenario: Slow search for an AI client
 - **WHEN** `blastp` runs longer than the time limit

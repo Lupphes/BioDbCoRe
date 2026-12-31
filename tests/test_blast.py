@@ -478,10 +478,10 @@ def test_a_build_past_the_time_limit_stops_and_leaves_no_database(proteins, monk
     assert sorted(p.name for p in proteins.parent.iterdir()) == ["proteins.fasta.gz", "proteins.fasta.gz.blastdb.lock"]
 
 
-@pytest.mark.parametrize("value", ["0", "ten", "-5"])
+@pytest.mark.parametrize("value", ["0", "ten", "-5", "\u00b2", "604801", "99999999999"])
 def test_a_bad_time_limit_setting_is_refused(monkeypatch, value):
     monkeypatch.setenv("BIODBCORE_BLAST_TIMEOUT", value)
-    with pytest.raises(UsageError, match="BIODBCORE_BLAST_TIMEOUT must be a whole number of seconds"):
+    with pytest.raises(UsageError, match="BIODBCORE_BLAST_TIMEOUT must be a whole number of seconds from 1 to 604,800"):
         blast.time_limit()
 
 

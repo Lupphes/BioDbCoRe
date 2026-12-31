@@ -26,6 +26,7 @@ DEFAULT_MAX_HITS = 10
 DEFAULT_EVALUE = 1e-5
 MAX_EVALUE = 1000
 DEFAULT_TIME_LIMIT = 600
+MAX_TIME_LIMIT = 7 * 24 * 3600
 TIME_LIMIT_SETTING = "BIODBCORE_BLAST_TIMEOUT"
 LOCK_SECONDS = 600
 TYPE_SAMPLE = 100_000
@@ -149,8 +150,8 @@ def _query_letters(query):
 
 def time_limit():
     value = os.environ.get(TIME_LIMIT_SETTING, str(DEFAULT_TIME_LIMIT)).strip()
-    if not value.isdigit() or int(value) < 1:
-        raise UsageError(f"The setting {TIME_LIMIT_SETTING} must be a whole number of seconds, 1 or more, not {value!r}.")
+    if not (value.isascii() and value.isdecimal()) or not 1 <= int(value) <= MAX_TIME_LIMIT:
+        raise UsageError(f"The setting {TIME_LIMIT_SETTING} must be a whole number of seconds from 1 to {MAX_TIME_LIMIT:,}, not {value!r}.")
     return int(value)
 
 
