@@ -8,7 +8,7 @@ from biodbcore.sources.ena_variants import EnaVariants
 from proteins import protein_sources, serve_proteins
 from test_server import RECORD_KEYS, serve_erz
 
-NAMES = ["BioDbCoRe_fetch_data", "BioDbCoRe_find_data", "BioDbCoRe_list_sources"]
+NAMES = ["BioDbCoRe_blast_local", "BioDbCoRe_fetch_data", "BioDbCoRe_find_data", "BioDbCoRe_list_sources"]
 
 
 def configs():
@@ -110,7 +110,7 @@ def test_subfolder_outside_the_data_folder_is_an_error_result(universe, server, 
 
 def test_list_sources(universe):
     result = run(universe, "BioDbCoRe_list_sources")
-    assert result == {"status": "success", "data": {"sources": [{"name": "ena-variants", "kind": "variants"}], "tools": []}}
+    assert result == {"status": "success", "data": {"sources": [{"name": "ena-variants", "kind": "variants"}], "tools": ["blast-local"]}}
 
 
 def test_arguments_outside_the_schema_are_not_passed_on(universe, server):
@@ -184,3 +184,18 @@ def test_unknown_protein_accession_is_an_error_result(protein_universe, server):
     serve_proteins(server)
     result = run(protein_universe, "BioDbCoRe_find_data", accession="A0A000ZZZ9")
     assert result == {"error": "Nothing found for A0A000ZZZ9 in uniprot, alphafold, rcsb."}
+
+
+def test_blast_local(universe, tmp_path, monkeypatch):
+    from test_blast import PROTEINS
+    from test_server import blast_folder
+
+    blast_folder(tmp_path, monkeypatch)
+    result = run(universe, "BioDbCoRe_blast_local", sequence=PROTEINS["sp|P00330|ADH1_YEAST"], database="protein/test/proteins.fasta.gz", max_hits=2)
+    assert result["status"] == "success"
+    assert (result["data"]["program"], [h["subject"] for h in result["data"]["hits"]][:1]) == ("blastp", ["sp|P00330|ADH1_YEAST"])
+    assert len(result["data"]["hits"]) <= 2
+    refused = run(universe, "BioDbCoRe_blast_local", sequence="MSIPET", database="../outside.fa")
+    assert refused == {"error": "Refused: ../outside.fa is a path outside the data folder."}
+    long = run(universe, "BioDbCoRe_blast_local", sequence="A" * 100_001, database="protein/test/proteins.fasta.gz")
+    assert long == {"error": "The query has 100,001 letters. The most is 100,000."}

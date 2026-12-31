@@ -1,3 +1,4 @@
+import gzip
 import json
 import subprocess
 
@@ -168,10 +169,9 @@ def test_sources_lists_the_built_in_sources(run):
 def test_help_lists_the_commands_and_no_mode():
     run = subprocess.run(["biodbcore", "--help"], capture_output=True, text=True)
     assert run.returncode == 0
-    for command in ("find", "fetch", "serve", "sources"):
+    for command in ("find", "fetch", "serve", "sources", "blast"):
         assert command in run.stdout
     assert "--mode" not in run.stdout
-    assert "blast" not in run.stdout
 
 
 def test_failed_only_source_exits_1(run, server):
@@ -387,3 +387,56 @@ def test_strain_number_stays_in_the_organism_name(run, server):
     code, out, err = run("find", "--kind", "genome", "--organism", "Synechocystis", "sp.", "PCC", "6803")
     assert (code, out) == (2, "")
     assert err == 'The organism name has a space. Put it in quotes:\n  biodbcore find --kind genome --organism "Synechocystis sp. PCC 6803"\n'
+
+
+def blast_files(tmp_path):
+    from test_blast import DATA
+
+    genome = tmp_path / "genome.fna.gz"
+    genome.write_bytes(gzip.compress((DATA / "genome.fna").read_bytes()))
+    return genome
+
+
+def test_blast_prints_the_hits_and_the_build(tmp_path, capsys):
+    from test_blast import GENOME
+
+    genome = blast_files(tmp_path)
+    query = tmp_path / "piece.fa"
+    query.write_text(">piece\n" + GENOME["chrB"][3000:3600] + "\n")
+    code = cli.main(["blast", "--query", str(query), "--database", str(genome)])
+    out, err = capsys.readouterr()
+    assert code == 0
+    assert err == "Building the BLAST database of genome.fna.gz.\n"
+    lines = out.splitlines()
+    assert lines[0] == "blastn: 600 letters against genome.fna.gz, 1 hit"
+    assert lines[1].split() == ["SUBJECT", "IDENTITY", "LENGTH", "QUERY", "SUBJECT_RANGE", "STRAND", "EVALUE"]
+    assert lines[2].split()[:6] == ["chrB", "100.0", "600", "1-600", "3001-3600", "plus"]
+    code = cli.main(["blast", "--sequence", GENOME["chrB"][3000:3600], "--database", str(genome), "--json"])
+    out, err = capsys.readouterr()
+    assert (code, err, json.loads(out)["built"], json.loads(out)["hits"][0]["subject_start"]) == (0, "", False, 3001)
+
+
+def test_blast_without_a_hit_exits_0(tmp_path, capsys):
+    genome = blast_files(tmp_path)
+    code = cli.main(["blast", "--sequence", "ACGT" * 10, "--database", str(genome)])
+    out, err = capsys.readouterr()
+    assert (code, out) == (0, "blastn: 40 letters against genome.fna.gz, 0 hits\nNo hit with an e-value below 1e-05.\n")
+
+
+def test_blast_needs_one_query(tmp_path, capsys):
+    genome = blast_files(tmp_path)
+    code = cli.main(["blast", "--database", str(genome)])
+    assert (code, capsys.readouterr().err) == (2, "Give the query with --query FILE or --sequence LETTERS.\n")
+
+
+def test_blast_without_blast_exits_2(tmp_path, capsys, monkeypatch):
+    genome = blast_files(tmp_path)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    code = cli.main(["blast", "--sequence", "MSIPET", "--database", str(genome)])
+    assert (code, capsys.readouterr().err) == (2, "BLAST+ is not installed. Install it with: conda install -c bioconda blast\n")
+
+
+def test_blast_with_a_missing_query_file_exits_2(tmp_path, capsys):
+    genome = blast_files(tmp_path)
+    code = cli.main(["blast", "--query", str(tmp_path / "none.fa"), "--database", str(genome)])
+    assert (code, capsys.readouterr().err) == (2, f"Cannot read {tmp_path / 'none.fa'}: No such file or directory.\n")

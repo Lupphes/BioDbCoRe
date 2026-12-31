@@ -32,6 +32,12 @@ class BioDbCoReFetchData(BioDbCoReTool):
     function = staticmethod(toolset.fetch_data)
 
 
+@register_tool("BioDbCoReBlastLocal")
+class BioDbCoReBlastLocal(BioDbCoReTool):
+    function = staticmethod(toolset.blast_local)
+    uses_client = False
+
+
 @register_tool("BioDbCoReListSources")
 class BioDbCoReListSources(BioDbCoReTool):
     function = staticmethod(toolset.list_sources)

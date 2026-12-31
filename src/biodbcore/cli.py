@@ -3,7 +3,9 @@ import json
 import logging
 import sys
 
-from . import __version__, core
+from pathlib import Path
+
+from . import __version__, blast, core
 from .accessions import ALPHAFOLD, GENOME, PROTEIN, RUN, VARIANTS, matches
 from .download import format_bytes
 from .errors import BioDbCoReError, UsageError, write_failure
@@ -38,6 +40,14 @@ def build_parser():
     fetch.add_argument("--max_bytes", help="size limit, for example 500MB (default: BIODBCORE_MAX_BYTES or 2GB)")
     fetch.add_argument("--json", action="store_true", help="write the result as JSON")
 
+    search = commands.add_parser("blast", help="search one sequence in a FASTA file with local BLAST+")
+    search.add_argument("--query", help="FASTA file with one sequence")
+    search.add_argument("--sequence", help="the sequence letters, instead of --query")
+    search.add_argument("--database", required=True, help="FASTA file to search, plain or gzip")
+    search.add_argument("--max_hits", type=int, default=blast.DEFAULT_MAX_HITS, help=f"1 to {blast.MAX_HITS} (default {blast.DEFAULT_MAX_HITS})")
+    search.add_argument("--evalue", type=float, default=blast.DEFAULT_EVALUE, help="highest e-value of a hit (default 1e-5)")
+    search.add_argument("--json", action="store_true", help="write the result as JSON")
+
     commands.add_parser("serve", help="run the MCP server over stdio")
     sources = commands.add_parser("sources", help="list the installed sources")
     sources.add_argument("--json", action="store_true", help="write the result as JSON")
@@ -59,6 +69,8 @@ def main(argv=None, *, client=None, sources=None, resolver=None):
             return _find(args, client, sources, resolver)
         if args.command == "fetch":
             return _fetch(args, client, sources)
+        if args.command == "blast":
+            return _blast(args)
         if args.command == "serve":
             from .server import serve
 
@@ -163,6 +175,38 @@ def _fetch(args, client, sources):
         return 0
     for outcome in result.files:
         print(f"{STATUS_TEXT[outcome.status]:<16} {outcome.path}  {outcome.record['check']}")
+    return 0
+
+
+def _blast(args):
+    if (args.query is None) == (args.sequence is None):
+        raise UsageError("Give the query with --query FILE or --sequence LETTERS.")
+    try:
+        query = Path(args.query).read_text() if args.query is not None else args.sequence
+    except (OSError, UnicodeDecodeError) as error:
+        raise UsageError(f"Cannot read {args.query}: {getattr(error, 'strerror', None) or error}.") from None
+    result = blast.search(query, args.database, max_hits=args.max_hits, evalue=args.evalue)
+    if args.json:
+        print(json.dumps(result.to_dict(), indent=2))
+        return 0
+    count = len(result.hits)
+    print(f"{result.program}: {result.query_letters} letters against {Path(result.database).name}, {count} hit{'' if count == 1 else 's'}")
+    if not result.hits:
+        print(f"No hit with an e-value below {result.evalue:g}.")
+        return 0
+    rows = [
+        [
+            hit.subject,
+            f"{hit.identity:.1f}",
+            str(hit.length),
+            f"{hit.query_start}-{hit.query_end}",
+            f"{hit.subject_start}-{hit.subject_end}",
+            hit.strand or "",
+            f"{hit.evalue:.3g}",
+        ]
+        for hit in result.hits
+    ]
+    print(_table(["SUBJECT", "IDENTITY", "LENGTH", "QUERY", "SUBJECT_RANGE", "STRAND", "EVALUE"], rows))
     return 0
 
 

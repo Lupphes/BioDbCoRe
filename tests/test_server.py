@@ -70,6 +70,7 @@ def test_tool_names_and_descriptions():
         "find_data": toolset.FIND_DESCRIPTION,
         "fetch_data": toolset.FETCH_DESCRIPTION,
         "list_sources": toolset.SOURCES_DESCRIPTION,
+        "blast_local": toolset.BLAST_DESCRIPTION,
     }
 
 
@@ -183,7 +184,7 @@ def test_nothing_found_is_a_tool_error(server):
 
 def test_list_sources(server):
     data = json.loads(text_of(call(local_server(server), "list_sources")))
-    assert data == {"sources": [{"name": "ena-variants", "kind": "variants"}], "tools": []}
+    assert data == {"sources": [{"name": "ena-variants", "kind": "variants"}], "tools": ["blast-local"]}
 
 
 
@@ -269,7 +270,7 @@ def test_stdio_session_writes_only_json_rpc_to_stdout(tmp_path):
         child.kill()
     assert all(m["jsonrpc"] == "2.0" for m in parsed)
     answers = {m["id"]: m for m in parsed if "id" in m}
-    assert sorted(t["name"] for t in answers[2]["result"]["tools"]) == ["fetch_data", "find_data", "list_sources"]
+    assert sorted(t["name"] for t in answers[2]["result"]["tools"]) == ["blast_local", "fetch_data", "find_data", "list_sources"]
     assert answers[3]["result"]["isError"] is True
     assert answers[3]["result"]["content"][0]["text"].startswith("Unknown accession: XYZ123")
 
@@ -379,3 +380,71 @@ def test_long_source_errors_and_notes_are_cut(monkeypatch):
     assert str(error.value) == f"{note[:200]}\nNothing found for P1 in rcsb."
     found.message = ""
     assert toolset.find_data(accession="P1")["notes"] == [note[:200]]
+
+
+def blast_folder(tmp_path, monkeypatch):
+    from test_blast import DATA
+
+    folder = tmp_path / "data"
+    target = folder / "protein" / "test" / "proteins.fasta.gz"
+    target.parent.mkdir(parents=True)
+    target.write_bytes(gzip.compress((DATA / "proteins.fasta").read_bytes()))
+    monkeypatch.setenv("BIODBCORE_DATA_DIR", str(folder))
+    return folder, target
+
+
+def test_blast_local_finds_the_protein(tmp_path, monkeypatch):
+    from test_blast import PROTEINS
+
+    folder, target = blast_folder(tmp_path, monkeypatch)
+    result = call(build_server(sources=[]), "blast_local", {"sequence": PROTEINS["sp|P00330|ADH1_YEAST"], "database": "protein/test/proteins.fasta.gz"})
+    data = json.loads(text_of(result))
+    assert result.is_error is False
+    assert sorted(data) == ["built", "database", "evalue", "hits", "max_hits", "program", "query_letters"]
+    assert (data["program"], data["database"], data["hits"][0]["subject"], data["hits"][0]["identity"]) == (
+        "blastp", "protein/test/proteins.fasta.gz", "sp|P00330|ADH1_YEAST", 100.0
+    )
+    again = call(build_server(sources=[]), "blast_local", {"sequence": PROTEINS["sp|P00330|ADH1_YEAST"], "database": str(target), "max_hits": 1})
+    data = json.loads(text_of(again))
+    assert (data["built"], len(data["hits"]), data["database"]) == (False, 1, "protein/test/proteins.fasta.gz")
+
+
+@pytest.mark.parametrize(
+    "database,message",
+    [
+        ("../outside.fa", "Refused: ../outside.fa is a path outside the data folder."),
+        ("/etc/passwd", "Refused: /etc/passwd is a path outside the data folder."),
+        ("link.fa", "Refused: link.fa is a path outside the data folder."),
+        ("-remote", "No such FASTA file: -remote."),
+        ("", "Give the database: a FASTA file below the data folder."),
+    ],
+)
+def test_blast_local_refuses_paths_outside_the_data_folder(tmp_path, monkeypatch, database, message):
+    folder, _ = blast_folder(tmp_path, monkeypatch)
+    outside = tmp_path / "outside.fa"
+    outside.write_text(">x\nMSIPETQKGV\n")
+    (folder / "link.fa").symlink_to(outside)
+    result = call(build_server(sources=[]), "blast_local", {"sequence": "MSIPETQKGV", "database": database})
+    assert (result.is_error, text_of(result)) == (True, message)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["data", "outside.fa"]
+
+
+@pytest.mark.parametrize(
+    "arguments,message",
+    [
+        ({"sequence": "A" * 100_001}, "The query has 100,001 letters. The most is 100,000."),
+        ({"sequence": "MSIPET -outfmt 0"}, "The query may hold only sequence letters, not '-'."),
+        ({"sequence": "MSIPET", "max_hits": 1000}, "max_hits must be a whole number from 1 to 100."),
+    ],
+)
+def test_blast_local_refuses_bad_arguments(tmp_path, monkeypatch, arguments, message):
+    blast_folder(tmp_path, monkeypatch)
+    result = call(build_server(sources=[]), "blast_local", {"database": "protein/test/proteins.fasta.gz", **arguments})
+    assert (result.is_error, text_of(result)) == (True, message)
+
+
+def test_blast_local_without_blast_is_a_tool_error(tmp_path, monkeypatch):
+    blast_folder(tmp_path, monkeypatch)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    result = call(build_server(sources=[]), "blast_local", {"sequence": "MSIPET", "database": "protein/test/proteins.fasta.gz"})
+    assert (result.is_error, text_of(result)) == (True, "BLAST+ is not installed. Install it with: conda install -c bioconda blast")

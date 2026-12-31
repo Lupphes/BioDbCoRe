@@ -1,5 +1,6 @@
 import gzip
 import json
+import logging
 import math
 import os
 import re
@@ -24,6 +25,8 @@ DNA_LETTERS = set("ACGTUN")
 PROGRAMS = {("prot", "prot"): "blastp", ("nucl", "nucl"): "blastn", ("prot", "nucl"): "tblastn", ("nucl", "prot"): "blastx"}
 COLUMNS = "sseqid pident length mismatch gapopen qstart qend sstart send evalue bitscore stitle"
 TITLE_LIMIT = 200
+
+log = logging.getLogger(__name__)
 
 
 class BlastError(BioDbCoReError):
@@ -160,6 +163,7 @@ def _ensure_database(fasta, folder, dbtype):
             return False
     except (OSError, ValueError):
         pass
+    log.info("Building the BLAST database of %s.", fasta.name)
     building = Path(tempfile.mkdtemp(prefix=folder.name + ".building-", dir=fasta.parent))
     try:
         _make_database(fasta, dbtype, building / "db")

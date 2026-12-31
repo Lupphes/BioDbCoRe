@@ -31,6 +31,21 @@
     }
   },
   {
+    "name": "BioDbCoRe_blast_local",
+    "type": "BioDbCoReBlastLocal",
+    "description": "Run local BLAST+ for one sequence against a FASTA file in the data folder. Returns the top hits.",
+    "parameter": {
+      "type": "object",
+      "properties": {
+        "sequence": {"type": "string", "description": "One protein or DNA sequence: letters only, or one FASTA record. At most 100,000 letters"},
+        "database": {"type": "string", "description": "FASTA file below the data folder, as fetch_data gives its path, for example protein/reviewed-559292/reviewed-559292.fasta.gz. blastp, blastn, tblastn or blastx follows from the two sequence types"},
+        "max_hits": {"type": ["integer", "null"], "description": "Most hits to return, 1 to 100, default 10"},
+        "evalue": {"type": ["number", "null"], "description": "Highest e-value of a hit, default 1e-5"}
+      },
+      "required": ["sequence", "database"]
+    }
+  },
+  {
     "name": "BioDbCoRe_list_sources",
     "type": "BioDbCoReListSources",
     "description": "List the data sources and tools that are installed, with the kinds each one serves.",
