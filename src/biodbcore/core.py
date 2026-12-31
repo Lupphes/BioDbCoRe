@@ -289,16 +289,17 @@ def _check_item(source, found):
             raise SourceError(f"{source.name} gave the address {_shown(remote.url)} for {found.accession}, which is not an https address of {source.name}.")
         if remote.bytes is not None and (isinstance(remote.bytes, bool) or not isinstance(remote.bytes, int) or remote.bytes < 0):
             raise SourceError(f"{source.name} gave the size {_shown(remote.bytes)} for {remote.name}, which is not a number of bytes.")
+        if remote.name.casefold().endswith(COMPANIONS):
+            raise SourceError(f"{source.name} gave the file name {_shown(remote.name)} for {found.accession}, which ends like a file that BioDbCoRe keeps beside a download.")
     taken = {}
     for remote in found.files:
-        places = [(remote.name + suffix).casefold() for suffix in ("", *COMPANIONS)]
-        for place in places:
-            if place in taken:
-                raise SourceError(
-                    f"{source.name} gave the file names {_shown(taken[place])} and {_shown(remote.name)} for {found.accession}, "
-                    "which take the same place in the data folder."
-                )
-        taken |= dict.fromkeys(places, remote.name)
+        place = remote.name.casefold()
+        if place in taken:
+            raise SourceError(
+                f"{source.name} gave the file names {_shown(taken[place])} and {_shown(remote.name)} for {found.accession}, "
+                "which take the same place in the data folder."
+            )
+        taken[place] = remote.name
 
 
 def safe_name(name):

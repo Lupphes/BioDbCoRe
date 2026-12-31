@@ -96,7 +96,11 @@ Fetch SHALL skip a file whose record and size match and whose MD5 still matches 
 - **THEN** fetch downloads it again
 
 ### Requirement: One place per file
-Fetch SHALL refuse an item, as a source error and before the first request for a file, when two of its file names are equal, are equal without regard to letter case, or when one is the name of the `.part` file, the lock or the record of another file of the item.
+Fetch SHALL refuse an item, as a source error and before the first request for a file, when two of its file names are equal, also without regard to letter case. Fetch SHALL also refuse a file whose own name ends, without regard to letter case, in `.part`, `.lock`, `.biodbcore.json` or `.biodbcore.json.tmp`.
+
+#### Scenario: A file name that ends like a companion file
+- **WHEN** an item lists the single file `report.part`
+- **THEN** fetch fails with "ends like a file that BioDbCoRe keeps beside a download" and sends no request for a file
 
 #### Scenario: Two files with one name
 - **WHEN** an item lists `a/x.vcf` and `b/x.vcf`

@@ -562,10 +562,6 @@ def test_lower_case_accession_names_the_upper_case_form():
     [
         ("x.vcf", "x.vcf"),
         ("x.vcf", "X.VCF"),
-        ("x.vcf", "x.vcf.part"),
-        ("x.vcf", "x.vcf.lock"),
-        ("x.vcf", "x.vcf.biodbcore.json"),
-        ("X.vcf", "x.vcf.biodbcore.json.tmp"),
     ],
 )
 def test_two_files_of_one_item_that_take_the_same_place_are_a_source_error(server, tmp_path, names):
@@ -616,3 +612,12 @@ def test_an_outdir_in_a_blast_database_folder_is_refused(server, tmp_path):
     with pytest.raises(UsageError, match=r"is in a BLAST database folder"):
         core.fetch("g:X1", outdir=tmp_path / "a.fa.blastdb", client=CLIENT, sources=[source])
     assert source.queries == []
+
+
+@pytest.mark.parametrize("name", ["report.part", "x.vcf.LOCK", "x.vcf.biodbcore.json", "x.vcf.Biodbcore.json.tmp"])
+def test_a_file_name_that_ends_like_a_companion_file_is_a_source_error(server, tmp_path, name):
+    files = [RemoteFile(server.add("/0", b"abc"), name, 3, None, "vcf")]
+    source = Stub("v", Kind.VARIANTS, [item("v", "X1", Kind.VARIANTS, files)])
+    with pytest.raises(SourceError, match=r"^v gave the file name .* for X1, which ends like a file that BioDbCoRe keeps beside a download\.$"):
+        core.fetch("v:X1", outdir=tmp_path, client=CLIENT, sources=[source])
+    assert server.requests == []
