@@ -7,7 +7,7 @@ Runs BLAST+ on the user's machine for one query sequence against a FASTA file, s
 ## ADDED Requirements
 
 ### Requirement: BLAST against a FASTA file
-The BLAST tool SHALL build a BLAST database from a FASTA file, choose the program from the sequence types of the query and the database (`blastp` for protein against protein, `blastn` for DNA against DNA, `tblastn` for protein against DNA, `blastx` for DNA against protein), and return the top hits with subject id, identity, alignment length, e-value, positions and, for a DNA database, the strand. A sequence is DNA when at least 90 % of its letters are `A`, `C`, `G`, `T`, `U` or `N`.
+The BLAST tool SHALL build a BLAST database from a FASTA file, choose the program from the sequence types of the query and the database (`blastp` for protein against protein, `blastn` for DNA against DNA, `tblastn` for protein against DNA, `blastx` for DNA against protein), and return the top hits, one per aligned region, with subject id, identity, alignment length, e-value, positions and, for a DNA database, the strand. A sequence is DNA when at least 90 % of its letters are `A`, `C`, `G`, `T`, `U` or `N`.
 
 #### Scenario: Protein hit
 - **WHEN** the user runs BLAST for residues 51 to 200 of P00330 against a FASTA file of reviewed yeast proteins
@@ -20,6 +20,18 @@ The BLAST tool SHALL build a BLAST database from a FASTA file, choose the progra
 #### Scenario: DNA hit on the minus strand
 - **WHEN** the user runs BLAST for the reverse complement of those 600 bases
 - **THEN** the first hit is that chromosome at the same positions, end first, on the minus strand
+
+#### Scenario: Short DNA query
+- **WHEN** the user runs BLAST for 24 bases of a chromosome
+- **THEN** the first hit is that chromosome at the same positions
+
+#### Scenario: Copies on one sequence
+- **WHEN** a chromosome holds three copies of the query
+- **THEN** each copy is a hit
+
+#### Scenario: Space in the path
+- **WHEN** the FASTA file is in a folder whose name has a space
+- **THEN** the search builds the database and gives the hit
 
 #### Scenario: Protein against a genome
 - **WHEN** the user runs BLAST for P00330 against the yeast genome
@@ -39,6 +51,10 @@ The BLAST tool SHALL accept one query sequence of at most 100,000 letters, with 
 #### Scenario: Option in the query
 - **WHEN** the query is `MSIPET -out /tmp/x`
 - **THEN** the search is refused because the query holds a letter that is not a sequence letter
+
+#### Scenario: Unreadable FASTA file
+- **WHEN** the FASTA file is a broken gzip file, or breaks after its first 100,000 letters
+- **THEN** the search fails with "Cannot read <file>:" and the reason, exit 1, and leaves no database
 
 #### Scenario: Too many hits asked
 - **WHEN** `max_hits` is 1000

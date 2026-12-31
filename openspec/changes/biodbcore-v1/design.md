@@ -144,6 +144,8 @@ The owner confirms this table.
 | BLAST query and database of different types | `tblastn` for protein against DNA, `blastx` for DNA against protein (D14). |
 | BLAST query over 100,000 letters, more than one sequence, or a letter that is not a sequence letter | Refused, exit 2. BLAST+ does not run. |
 | BLAST database path that is not a FASTA file | Refused with "not a FASTA file", exit 2. |
+| BLAST FASTA file that cannot be read (broken gzip, cut short) or a folder that cannot be written | "Cannot read <file>" or "Cannot write the BLAST database beside <file>", exit 1. |
+| BLAST path with a space | BLAST+ gets a link without spaces in a new temporary folder. |
 | MCP call with a path outside the data folder | Refused. |
 | MCP call with a sequence over 100,000 letters | Refused. |
 | ToolUniverse not installed | BioDbCoRe works. Nothing loads the plugin entry point. |
