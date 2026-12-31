@@ -43,6 +43,7 @@ def test_find_data_cuts_the_lines_of_several_taxa():
     with pytest.raises(UsageError) as error:
         toolset.find_data(kind="genome", organism="Morus", client=CLIENT, sources=[long_source()], resolver=LongResolver())
     assert max(len(line) for line in str(error.value).splitlines()) <= 200
+    assert str(error.value).splitlines()[-1] == "Use --taxonomy_id."
 
 
 def test_fetch_data_cuts_the_lines_of_a_fetch_error(tmp_path, monkeypatch):

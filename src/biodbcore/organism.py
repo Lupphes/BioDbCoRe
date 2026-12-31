@@ -11,7 +11,7 @@ class AmbiguousOrganism(UsageError):
         self.name = name
         self.candidates = candidates
         listed = ", ".join(f"{c.name} ({c.taxonomy_id}, {c.rank})" for c in candidates)
-        super().__init__(f"The name {name} matches several taxa: {listed}. Use --taxonomy_id.")
+        super().__init__(f"The name {name} matches several taxa: {listed}.\nUse --taxonomy_id.")
 
 
 class Resolver:

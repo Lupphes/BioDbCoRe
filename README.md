@@ -98,7 +98,8 @@ $ biodbcore find --kind genome --organism Morus
 TAXONOMY_ID  NAME   RANK
 3497         Morus  GENUS
 37577        Morus  GENUS
-The name Morus matches several taxa: Morus (3497, GENUS), Morus (37577, GENUS). Use --taxonomy_id.
+The name Morus matches several taxa: Morus (3497, GENUS), Morus (37577, GENUS).
+Use --taxonomy_id.
 ```
 
 ## Fetch data
