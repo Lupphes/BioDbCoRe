@@ -176,7 +176,7 @@ def test_max_bytes_cannot_raise_the_setting(server, tmp_path, monkeypatch):
 
 
 def test_nothing_found_is_a_tool_error(server):
-    server.add("/ena/search", handler=lambda q: "analysis_accession\n")
+    server.add("/ena/search", handler=lambda q: "\t".join(["analysis_accession", *q["fields"].split(",")]) + "\n")
     result = call(local_server(server), "find_data", {"accession": "ERZ999999"})
     assert result.is_error
     assert text_of(result) == "Nothing found for ERZ999999 in ena-variants."

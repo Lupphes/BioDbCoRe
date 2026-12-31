@@ -9,7 +9,10 @@ PORTAL = "https://www.ebi.ac.uk/ena/portal/api"
 def count(client, portal, result, query):
     response = client.get(f"{portal}/count", params={"result": result, "query": query})
     _raise_for(response, query)
-    return int(response.text.strip().splitlines()[-1])
+    lines = _lines(response)
+    if not lines or not lines[-1].strip().isdigit():
+        raise SourceError(f"ENA did not answer with a number for the query {query}.")
+    return int(lines[-1].strip())
 
 
 def search(client, portal, result, query, fields, limit=0):
@@ -18,11 +21,18 @@ def search(client, portal, result, query, fields, limit=0):
     if response.status_code == 204:
         return []
     _raise_for(response, query)
-    lines = response.text.splitlines()
+    lines = _lines(response)
     if not lines:
         return []
     header = lines[0].split("\t")
+    if not set(fields) <= set(header):
+        raise SourceError(f"ENA did not answer with a table of {', '.join(fields)} for the query {query}.")
     return [dict(zip(header, line.split("\t"))) for line in lines[1:] if line]
+
+
+def _lines(response):
+    response.encoding = "utf-8"
+    return [line.removesuffix("\r") for line in response.text.split("\n") if line.strip()]
 
 
 def search_counted(client, portal, result, query, fields, expected):
@@ -44,7 +54,7 @@ def remote_files(row, url_field, bytes_field, md5_field):
     files = []
     for index, path in enumerate(urls):
         url = path if path.startswith(("http://", "https://")) else f"https://{quote(path, safe='/')}"
-        name = path.rsplit("/", 1)[1]
+        name = path.rsplit("/", 1)[-1]
         size = sizes[index] if index < len(sizes) else ""
         md5 = digests[index] if index < len(digests) else ""
         files.append(RemoteFile(url, name, int(size) if size.isdigit() else None, md5 or None, _format(name)))

@@ -40,3 +40,30 @@ def test_file_name_with_a_hash_is_quoted_in_the_url():
     row = {"u": "ftp.sra.ebi.ac.uk/vol1/ERZ1/a#1.vcf.gz", "b": "10", "m": "aa"}
     [file] = remote_files(row, "u", "b", "m")
     assert (file.url, file.name) == ("https://ftp.sra.ebi.ac.uk/vol1/ERZ1/a%231.vcf.gz", "a#1.vcf.gz")
+
+
+def test_rows_are_split_only_at_line_feeds_and_read_as_utf_8(server):
+    body = "analysis_accession\tdescription\nERZ1\tVariants of chromosome \u2161 and \u0085 here\nERZ2\tsecond\n".encode()
+    server.add("/ena/search", body, headers={"Content-Type": "text/plain"})
+    rows = search(Client(rates={"127.0.0.1": 1000.0}), f"{server.url}/ena", "analysis", "q", ["description"])
+    assert [r["analysis_accession"] for r in rows] == ["ERZ1", "ERZ2"]
+    assert rows[0]["description"] == "Variants of chromosome \u2161 and \u0085 here"
+
+
+@pytest.mark.parametrize("body", ["<html>maintenance</html>", ""])
+def test_a_count_that_is_not_a_number_is_a_source_error(server, body):
+    from biodbcore.sources.ena import count
+
+    server.add("/ena/count", body)
+    with pytest.raises(SourceError, match="ENA did not answer with a number"):
+        count(Client(rates={"127.0.0.1": 1000.0}), f"{server.url}/ena", "analysis", "q")
+
+
+def test_a_table_without_the_asked_fields_is_a_source_error(server):
+    server.add("/ena/search", "<html>\n<body>down</body>\n</html>\n")
+    with pytest.raises(SourceError, match="ENA did not answer with a table"):
+        search(Client(rates={"127.0.0.1": 1000.0}), f"{server.url}/ena", "read_run", "q", ["run_accession"])
+
+
+def test_a_path_without_a_folder_gives_its_own_name():
+    assert [f.name for f in remote_files({"u": "no_slash_here", "b": "10", "m": "aa"}, "u", "b", "m")] == ["no_slash_here"]
