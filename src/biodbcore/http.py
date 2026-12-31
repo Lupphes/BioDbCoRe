@@ -4,7 +4,7 @@ import os
 import threading
 import time
 from datetime import datetime, timezone
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 import requests
 
@@ -19,11 +19,36 @@ NCBI_DOMAIN = "ncbi.nlm.nih.gov"
 RATE_LIMITS = {NCBI_DOMAIN: 3.0, "ebi.ac.uk": 10.0, "rcsb.org": 2.0}
 NCBI_RATE_WITH_KEY = 8.0
 DEFAULT_RATE = 2.0
+KNOWN_HOSTS = (NCBI_DOMAIN, "ebi.ac.uk", "rcsb.org", "uniprot.org")
+MAX_REDIRECTS = 5
+REDIRECTS = (301, 302, 303, 307, 308)
 RETRYABLE = (requests.Timeout, requests.ConnectionError, requests.exceptions.ChunkedEncodingError)
 
 
 def _in_domain(host, domain):
     return host == domain or host.endswith("." + domain)
+
+
+def origin(url):
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}".lower()
+
+
+def hosts_for(domains, *endpoints):
+    return tuple(domains) + tuple(origin(endpoint) for endpoint in endpoints)
+
+
+def address_allowed(url, hosts):
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+    except ValueError:
+        return False
+    if "://" in "".join(hosts) and origin(url) in hosts:
+        return True
+    return parts.scheme == "https" and not parts.username and not parts.password and any(
+        "://" not in domain and _in_domain(host, domain) for domain in hosts
+    )
 
 
 class Client:
@@ -32,7 +57,7 @@ class Client:
         self.rates = dict(rates or {})
         self.sleep = sleep
         self.clock = clock
-        self.session = _Session()
+        self.session = requests.Session()
         self._next_slot = {}
         self._lock = threading.Lock()
 
@@ -48,7 +73,8 @@ class Client:
 
     def headers_for(self, url):
         headers = {"User-Agent": f"biodbcore/{__version__}"}
-        if self.api_key and _in_domain(urlsplit(url).hostname or "", NCBI_DOMAIN):
+        parts = urlsplit(url)
+        if self.api_key and parts.scheme == "https" and _in_domain(parts.hostname or "", NCBI_DOMAIN):
             headers["api-key"] = self.api_key
         return headers
 
@@ -67,6 +93,22 @@ class Client:
         return self.request("HEAD", url, allow_redirects=True)
 
     def request(self, method, url, params=None, headers=None, stream=False, allow_redirects=True):
+        start = url
+        for _ in range(MAX_REDIRECTS + 1):
+            response = self._send(method, url, params, headers, stream)
+            location = response.headers.get("Location")
+            if not allow_redirects or response.status_code not in REDIRECTS or not location:
+                return response
+            response.close()
+            target = urljoin(response.url, location)
+            if not address_allowed(target, hosts_for(KNOWN_HOSTS, start)):
+                raise SourceError(f"{urlsplit(start).hostname} redirected to {target[:200]}, which is not an https address of a known source.")
+            if response.status_code == 303:
+                method = "GET"
+            url, params = target, None
+        raise SourceError(f"{urlsplit(start).hostname} redirected more than {MAX_REDIRECTS} times.")
+
+    def _send(self, method, url, params, headers, stream):
         host = urlsplit(url).hostname or url
         merged = self.headers_for(url) | (headers or {})
         for attempt in range(RETRIES + 1):
@@ -78,7 +120,7 @@ class Client:
                     params=params,
                     headers=merged,
                     stream=stream,
-                    allow_redirects=allow_redirects,
+                    allow_redirects=False,
                     timeout=(CONNECT_TIMEOUT, READ_TIMEOUT),
                 )
             except RETRYABLE as error:
@@ -98,13 +140,6 @@ class Client:
                 continue
             return response
         raise AssertionError("unreachable")
-
-
-class _Session(requests.Session):
-    def rebuild_auth(self, prepared_request, response):
-        super().rebuild_auth(prepared_request, response)
-        if not _in_domain(urlsplit(prepared_request.url).hostname or "", NCBI_DOMAIN):
-            prepared_request.headers.pop("api-key", None)
 
 
 def json_body(response, service, what):

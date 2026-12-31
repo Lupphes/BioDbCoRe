@@ -144,16 +144,48 @@ def test_broken_reply_is_retried_then_a_source_error(server):
     assert (len(server.data_requests("/a")), fake.sleeps) == (4, [1, 2, 4])
 
 
-def test_api_key_is_not_sent_on_after_a_redirect_to_another_host(server, monkeypatch):
+def test_ncbi_api_key_only_over_https():
+    client = Client(api_key="secret")
+    assert "api-key" not in client.headers_for("http://api.ncbi.nlm.nih.gov/datasets/v2/x")
+    assert "api-key" not in client.headers_for("http://ftp.ncbi.nlm.nih.gov/genomes/x")
+
+
+def test_a_redirect_to_another_host_is_refused_and_not_followed(server, monkeypatch):
     monkeypatch.setattr(http, "NCBI_DOMAIN", "127.0.0.1")
     target = f"http://localhost:{server.httpd.server_port}/elsewhere"
     server.add("/elsewhere", b"ok")
     url = server.add("/start", b"", responses=[(302, {"Location": target})])
     client, _ = make_client(api_key="secret", rates={"127.0.0.1": 1000.0, "localhost": 1000.0})
+    with pytest.raises(SourceError, match="redirected to http://localhost.*which is not an https address of a known source"):
+        client.get(url)
+    assert [r["path"] for r in server.requests] == ["/start"]
+
+
+@pytest.mark.parametrize("target", ["http://ftp.ncbi.nlm.nih.gov/x", "https://example.org/x", "file:///etc/passwd"])
+def test_a_redirect_leaves_https_and_the_known_hosts_only_when_refused(server, target):
+    url = server.add("/start", b"", responses=[(302, {"Location": target})])
+    client, _ = make_client()
+    with pytest.raises(SourceError, match="which is not an https address of a known source"):
+        client.get(url)
+
+
+def test_a_redirect_on_the_same_origin_is_followed(server):
+    server.add("/there", b"ok")
+    url = server.add("/start", b"", responses=[(302, {"Location": "/there"})])
+    client, _ = make_client()
     assert client.get(url).content == b"ok"
-    first, second = server.requests
-    assert first["headers"].get("api-key") == "secret"
-    assert "api-key" not in {key.lower() for key in second["headers"]}
+
+
+def test_a_redirect_to_a_known_host_over_https_is_allowed():
+    assert http.address_allowed("https://ftp.ncbi.nlm.nih.gov/x", http.hosts_for(http.KNOWN_HOSTS, "http://127.0.0.1:1"))
+    assert not http.address_allowed("https://ncbi.nlm.nih.gov.example.org/x", http.KNOWN_HOSTS)
+
+
+def test_redirects_stop_after_five(server):
+    url = server.add("/loop", b"", responses=[(302, {"Location": "/loop"})] * 10)
+    client, _ = make_client()
+    with pytest.raises(SourceError, match="redirected more than 5 times"):
+        client.get(url)
 
 
 def test_retry_after_as_a_date(server):
