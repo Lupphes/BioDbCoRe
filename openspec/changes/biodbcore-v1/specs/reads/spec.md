@@ -29,7 +29,11 @@ The reads source SHALL accept only the `instrument_platform` and `library_strate
 - **THEN** the search fails before any request to ENA with the list of valid platform names
 
 ### Requirement: Coverage filter needs a genome size
-A coverage filter SHALL be sent to ENA as a base count range, and SHALL fail with a clear error when no genome size is known.
+A coverage filter SHALL be sent to ENA as a base count range, computed in decimal arithmetic so that an exact boundary stays inside the range, and SHALL fail with a clear error when no genome size is known.
+
+#### Scenario: Decimal coverage
+- **WHEN** the user sets a minimum and a maximum coverage of 1.1 and a genome size of 100
+- **THEN** the query holds `base_count>=110 AND base_count<=110`
 
 #### Scenario: Coverage with size
 - **WHEN** the user sets a minimum coverage of 40 and a genome size of 12,071,326

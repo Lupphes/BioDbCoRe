@@ -1,6 +1,7 @@
 import json
 import logging
 import math
+from decimal import Decimal
 from importlib.resources import files
 
 from ..accessions import RUN, matches, refuse_unless_accepted
@@ -115,9 +116,9 @@ class EnaReads:
                 if value is not None and not (math.isfinite(value) and value >= 0 and math.isfinite(value * size)):
                     raise UsageError(f"Coverage must be a number of 0 or more: {value}.")
             if low is not None:
-                parts.append(f"base_count>={math.ceil(low * size)}")
+                parts.append(f"base_count>={math.ceil(Decimal(str(low)) * size)}")
             if high is not None:
-                parts.append(f"base_count<={math.floor(high * size)}")
+                parts.append(f"base_count<={math.floor(Decimal(str(high)) * size)}")
         return " AND ".join(parts)
 
     def _item(self, row):

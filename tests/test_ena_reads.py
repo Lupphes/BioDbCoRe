@@ -218,3 +218,8 @@ def test_run_without_files_is_left_out_with_a_note(server):
 def test_coverage_too_large_for_a_number_is_refused():
     with pytest.raises(UsageError, match="Coverage must be a number of 0 or more: 1e"):
         EnaReads().query_text(4932, {"minimum_coverage": 1e308, "genome_size_ungapped": 1000})
+
+
+def test_decimal_coverage_keeps_the_exact_boundary():
+    filters = {"minimum_coverage": 1.1, "maximum_coverage": 1.1, "genome_size_ungapped": 100}
+    assert EnaReads().query_text(4932, filters) == "tax_eq(4932) AND base_count>=110 AND base_count<=110"
