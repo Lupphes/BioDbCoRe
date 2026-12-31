@@ -87,6 +87,13 @@ Fetch SHALL skip a file whose record and size match and whose MD5 still matches 
 - **WHEN** a final file exists without a record and its MD5 does not match the source
 - **THEN** fetch downloads it again
 
+### Requirement: One place per file
+Fetch SHALL refuse an item, as a source error and before the first request for a file, when two of its file names are equal, are equal without regard to letter case, or when one is the name of the `.part` file, the lock or the record of another file of the item.
+
+#### Scenario: Two files with one name
+- **WHEN** an item lists `a/x.vcf` and `b/x.vcf`
+- **THEN** fetch fails with "take the same place in the data folder" and sends no request for a file
+
 ### Requirement: One writer per file
 Fetch SHALL hold a lock on each `.part` file, and a second fetch of the same file SHALL fail at once with "already downloading".
 

@@ -555,3 +555,22 @@ def test_unknown_item_keeps_the_note_of_the_source():
 def test_lower_case_accession_names_the_upper_case_form():
     with pytest.raises(UsageError, match="Accessions are upper case: X1."):
         find(Stub("g", Kind.GENOME), accession="x1")
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        ("x.vcf", "x.vcf"),
+        ("x.vcf", "X.VCF"),
+        ("x.vcf", "x.vcf.part"),
+        ("x.vcf", "x.vcf.lock"),
+        ("x.vcf", "x.vcf.biodbcore.json"),
+        ("X.vcf", "x.vcf.biodbcore.json.tmp"),
+    ],
+)
+def test_two_files_of_one_item_that_take_the_same_place_are_a_source_error(server, tmp_path, names):
+    files = [RemoteFile(server.add(f"/{index}", b"abc"), name, 3, None, "vcf") for index, name in enumerate(names)]
+    source = Stub("v", Kind.VARIANTS, [item("v", "X1", Kind.VARIANTS, files)])
+    with pytest.raises(SourceError, match=r"^v gave the file names .* for X1, which take the same place in the data folder\.$"):
+        core.fetch("v:X1", outdir=tmp_path, client=CLIENT, sources=[source])
+    assert server.requests == []

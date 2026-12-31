@@ -13,7 +13,7 @@ from .errors import SizeLimitError, SourceError, UsageError
 from .http import Client, address_allowed
 from .model import Kind, Query
 from .organism import AmbiguousOrganism, Resolver
-from .store import FileOutcome, fetch_file, present_record
+from .store import RECORD_SUFFIX, FileOutcome, fetch_file, present_record
 
 DEFAULT_MAX_RESULTS = 10
 DEFAULT_MAX_BYTES = 2 * 10**9
@@ -30,6 +30,7 @@ UNITS = {"": 1, "B": 1, "KB": 10**3, "MB": 10**6, "GB": 10**9, "TB": 10**12}
 UNREADABLE = (KeyError, IndexError, TypeError, ValueError, AttributeError, OverflowError)
 MAX_NAME = 200
 MAX_ADDRESS = 2000
+COMPANIONS = (".part", ".lock", RECORD_SUFFIX, RECORD_SUFFIX + ".tmp")
 
 
 @dataclass
@@ -283,6 +284,16 @@ def _check_item(source, found):
             raise SourceError(f"{source.name} gave the address {_shown(remote.url)} for {found.accession}, which is not an https address of {source.name}.")
         if remote.bytes is not None and (isinstance(remote.bytes, bool) or not isinstance(remote.bytes, int) or remote.bytes < 0):
             raise SourceError(f"{source.name} gave the size {_shown(remote.bytes)} for {remote.name}, which is not a number of bytes.")
+    taken = {}
+    for remote in found.files:
+        places = [(remote.name + suffix).casefold() for suffix in ("", *COMPANIONS)]
+        for place in places:
+            if place in taken:
+                raise SourceError(
+                    f"{source.name} gave the file names {_shown(taken[place])} and {_shown(remote.name)} for {found.accession}, "
+                    "which take the same place in the data folder."
+                )
+        taken |= dict.fromkeys(places, remote.name)
 
 
 def safe_name(name):
