@@ -50,3 +50,39 @@ def test_tests_run_on_python_3_11_to_3_14():
     text = (WORKFLOWS / "test.yml").read_text()
     assert 'python-version: ["3.11", "3.12", "3.13", "3.14"]' in text
     assert "workflow_call:" in text and "pull_request:" in text
+
+
+def test_every_job_has_a_time_limit():
+    for path in WORKFLOWS.glob("*.yml"):
+        text = path.read_text()
+        for name in ("publish", "test", "tooluniverse"):
+            if f"\n  {name}:\n" in text and "uses: ./" not in job(text, name):
+                assert "timeout-minutes:" in job(text, name), (path.name, name)
+
+
+def test_publishing_actions_are_pinned_to_a_commit():
+    import re
+
+    for name in PUBLISHING:
+        for action in re.findall(r"uses: ([^.\s][^\s]*)", (WORKFLOWS / name).read_text()):
+            assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", action), (name, action)
+
+
+def test_version_checks_match_fixed_text():
+    for name in PUBLISHING:
+        text = (WORKFLOWS / name).read_text()
+        assert "grep -Fqx" in text and 'grep -q "^' not in text, name
+
+
+def test_conda_refuses_a_published_version():
+    text = (WORKFLOWS / "conda-publish.yml").read_text()
+    assert "api.anaconda.org/package/luppo/biodbcore" in text and "never overwritten" in text
+
+
+def test_the_arm64_image_is_built_with_qemu():
+    text = (WORKFLOWS / "docker-publish.yml").read_text()
+    assert "linux/arm64" in text and text.index("docker/setup-qemu-action") < text.index("docker/setup-buildx-action")
+
+
+def test_a_pull_request_push_runs_the_tests_once():
+    assert on_block((WORKFLOWS / "test.yml").read_text()).startswith("push:\n    branches: [master]\n  pull_request:")
