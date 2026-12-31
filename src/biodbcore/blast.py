@@ -88,6 +88,8 @@ def search(query, database, max_hits=DEFAULT_MAX_HITS, evalue=DEFAULT_EVALUE):
             hits = _run_search(program, folder / "db", letters, max_hits, evalue, dbtype)
     except Timeout:
         raise BlastError(f"The BLAST database of {fasta.name} is still in use after {LOCK_SECONDS // 60} minutes. Try again later.") from None
+    except OSError as error:
+        raise BlastError(f"Cannot write the BLAST database beside {fasta.name}: {error.strerror or error}.") from None
     return BlastResult(program, str(fasta), len(letters), built, evalue, max_hits, hits)
 
 
@@ -127,7 +129,11 @@ def _sequence_type(letters):
 def _open(fasta):
     with open(fasta, "rb") as stream:
         packed = stream.read(2) == b"\x1f\x8b"
-    return gzip.open(fasta, "rt") if packed else open(fasta, "rt")
+    return gzip.open(fasta, "rb") if packed else open(fasta, "rb")
+
+
+def _unreadable(fasta, error):
+    return BlastError(f"Cannot read {fasta.name}: {getattr(error, 'strerror', None) or error or type(error).__name__}.")
 
 
 def _database_type(fasta):
@@ -139,13 +145,13 @@ def _database_type(fasta):
             for line in lines:
                 if first is None and line.strip():
                     first = line
-                if not line.startswith(">"):
-                    sample.append(line.strip().upper())
+                if not line.startswith(b">"):
+                    sample.append(line.strip().upper().decode("ascii", errors="replace"))
                 if sum(map(len, sample)) >= TYPE_SAMPLE:
                     break
-    except (OSError, UnicodeDecodeError, EOFError):
-        first = None
-    if first is None or not first.startswith(">"):
+    except (OSError, EOFError) as error:
+        raise _unreadable(fasta, error) from None
+    if first is None or not first.startswith(b">"):
         raise UsageError(f"{fasta.name} is not a FASTA file.")
     return _sequence_type("".join(sample))
 
@@ -192,14 +198,17 @@ def _without_spaces(folder):
 
 def _make_database(fasta, dbtype, out):
     with tempfile.TemporaryFile() as errors, _without_spaces(out.parent) as place:
-        process = subprocess.Popen(_build_command(fasta, dbtype, place / out.name), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=errors, text=True)
+        process = subprocess.Popen(_build_command(fasta, dbtype, place / out.name), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=errors)
         try:
-            with _open(fasta) as lines:
-                for line in lines:
-                    process.stdin.write(line)
+            with _open(fasta) as stream:
+                shutil.copyfileobj(stream, process.stdin)
             process.stdin.close()
         except BrokenPipeError:
             pass
+        except (OSError, EOFError) as error:
+            process.kill()
+            process.wait()
+            raise _unreadable(fasta, error) from None
         code = process.wait()
         errors.seek(0)
         text = errors.read().decode(errors="replace")
@@ -221,7 +230,7 @@ def _run_search(program, db, letters, max_hits, evalue, dbtype):
             program, *_task(program, letters), "-db", str(place / db.name), "-query", query.name, "-evalue", repr(evalue),
             "-max_target_seqs", str(max_hits), "-max_hsps", str(max_hits), "-outfmt", f"6 {COLUMNS}",
         ]
-        done = subprocess.run(command, capture_output=True, text=True)
+        done = subprocess.run(command, capture_output=True, text=True, errors="replace")
     if done.returncode != 0:
         raise BlastError(f"{program} failed (exit {done.returncode}): {_last_line(done.stderr)}")
     rows = [row.split("\t") for row in done.stdout.splitlines()]

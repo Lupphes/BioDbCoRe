@@ -12,7 +12,7 @@ pytest.importorskip("mcp")
 
 from mcp import Client
 
-from biodbcore import core, toolset
+from biodbcore import blast, core, toolset
 from biodbcore.errors import SourceError, UsageError
 from biodbcore.http import Client as HttpClient
 from biodbcore.server import build_server
@@ -448,3 +448,15 @@ def test_blast_local_without_blast_is_a_tool_error(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", str(tmp_path))
     result = call(build_server(sources=[]), "blast_local", {"sequence": "MSIPET", "database": "protein/test/proteins.fasta.gz"})
     assert (result.is_error, text_of(result)) == (True, "BLAST+ is not installed. Install it with: conda install -c bioconda blast")
+
+
+def test_blast_local_with_a_broken_file_is_a_readable_tool_error(tmp_path, monkeypatch):
+    from test_blast import PROTEINS
+
+    _, target = blast_folder(tmp_path, monkeypatch)
+    monkeypatch.setattr(blast, "TYPE_SAMPLE", 50)
+    whole = target.read_bytes()
+    target.write_bytes(whole[: len(whole) // 2])
+    result = call(build_server(sources=[]), "blast_local", {"sequence": PROTEINS["sp|P00330|ADH1_YEAST"], "database": "protein/test/proteins.fasta.gz"})
+    assert result.is_error is True
+    assert text_of(result).startswith("Cannot read proteins.fasta.gz: ")

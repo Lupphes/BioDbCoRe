@@ -281,3 +281,37 @@ def test_folder_with_a_space_works(tmp_path):
     assert blast.search(query, fasta).hits[0].subject == "sp|P00330|ADH1_YEAST"
     again = blast.search(query, fasta)
     assert (again.built, again.hits[0].subject) == (False, "sp|P00330|ADH1_YEAST")
+
+
+def test_file_that_breaks_after_the_sample_is_a_clear_error(proteins, monkeypatch):
+    monkeypatch.setattr(blast, "TYPE_SAMPLE", 50)
+    whole = proteins.read_bytes()
+    proteins.write_bytes(whole[: len(whole) // 2])
+    with pytest.raises(BioDbCoReError, match=r"^Cannot read proteins\.fasta\.gz: ") as error:
+        blast.search(PROTEINS["sp|P00330|ADH1_YEAST"], proteins)
+    assert error.value.exit_code == 1
+    assert sorted(p.name for p in proteins.parent.iterdir()) == ["proteins.fasta.gz", "proteins.fasta.gz.blastdb.lock"]
+
+
+def test_broken_gzip_is_a_clear_error(tmp_path):
+    broken = tmp_path / "broken.fasta.gz"
+    broken.write_bytes(b"\x1f\x8b" + b"\x00" * 40)
+    with pytest.raises(BioDbCoReError, match=r"^Cannot read broken\.fasta\.gz: "):
+        blast.search("MSIPETQKGV", broken)
+
+
+def test_header_that_is_not_utf8_is_accepted(tmp_path, monkeypatch):
+    monkeypatch.setattr(blast, "TYPE_SAMPLE", 50)
+    fasta = tmp_path / "latin.fasta"
+    fasta.write_bytes((DATA / "proteins.fasta").read_bytes() + b">sp|Q99998|LATIN_TEST Prot\xe9ine\nMKV\n")
+    assert blast.search(PROTEINS["sp|P00330|ADH1_YEAST"], fasta).hits[0].subject == "sp|P00330|ADH1_YEAST"
+
+
+def test_folder_that_cannot_be_written_is_a_clear_error(proteins, monkeypatch):
+    def refused(*arguments, **keywords):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(blast.tempfile, "mkdtemp", refused)
+    with pytest.raises(BioDbCoReError) as error:
+        blast.search(PROTEINS["sp|P00330|ADH1_YEAST"], proteins)
+    assert str(error.value) == "Cannot write the BLAST database beside proteins.fasta.gz: Permission denied."
