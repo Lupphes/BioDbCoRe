@@ -86,3 +86,27 @@ def test_the_arm64_image_is_built_with_qemu():
 
 def test_a_pull_request_push_runs_the_tests_once():
     assert on_block((WORKFLOWS / "test.yml").read_text()).startswith("push:\n    branches: [master]\n  pull_request:")
+
+
+def _version_check(tmp_path, jq_status):
+    import subprocess
+
+    text = (WORKFLOWS / "conda-publish.yml").read_text()
+    block = text.split("- name: Refuse to overwrite a published version\n        run: |\n", 1)[1].split("\n\n", 1)[0]
+    script = "\n".join(line.removeprefix("          ") for line in block.splitlines())
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    (tools / "curl").write_text("#!/bin/sh\necho '{}' > package.json\nprintf 200\n")
+    (tools / "jq").write_text(f"#!/bin/sh\nexit {jq_status}\n")
+    for tool in ("curl", "jq"):
+        (tools / tool).chmod(0o755)
+    env = {"PATH": f"{tools}:/usr/bin:/bin", "GITHUB_REF_NAME": "v9.9.9"}
+    return subprocess.run(["sh", "-e", "-c", script], cwd=tmp_path, env=env, capture_output=True, text=True)
+
+
+def test_conda_stops_when_the_version_list_cannot_be_read(tmp_path):
+    for status in (1, 2, 4, 5):
+        (tmp_path / str(status)).mkdir()
+        result = _version_check(tmp_path / str(status), status)
+        assert result.returncode == 1, status
+        assert "Could not read the version list" in result.stderr

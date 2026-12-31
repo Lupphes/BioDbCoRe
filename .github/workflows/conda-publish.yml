@@ -38,7 +38,11 @@ jobs:
             echo "Could not check whether luppo/biodbcore ${version} exists: HTTP ${status}" >&2
             exit 1
           fi
-          if jq -e --arg version "${version}" '.versions | index($version)' package.json > /dev/null; then
+          if ! jq -e '.versions | type == "array"' package.json > /dev/null; then
+            echo "Could not read the version list of luppo/biodbcore." >&2
+            exit 1
+          fi
+          if jq -e --arg version "${version}" '.versions | index($version) != null' package.json > /dev/null; then
             echo "luppo/biodbcore ${version} exists. A published version is never overwritten." >&2
             exit 1
           fi
