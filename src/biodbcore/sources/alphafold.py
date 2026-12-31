@@ -29,7 +29,9 @@ class Alphafold:
             items = [
                 self._item(entry)
                 for entry in json_body(response, "AlphaFold", query.accession)
-                if matches(ALPHAFOLD, entry.get("entryId", "")) and _belongs(entry["entryId"], query.accession, wanted)
+                if matches(ALPHAFOLD, entry.get("entryId", ""))
+                and _belongs(entry["entryId"], query.accession, wanted)
+                and entry.get("uniprotAccession", _protein(entry["entryId"])) == _protein(entry["entryId"])
             ]
         except (KeyError, TypeError, AttributeError) as error:
             raise SourceError(f"AlphaFold gave an answer without {error} for {query.accession}.") from None
@@ -38,7 +40,11 @@ class Alphafold:
 
     def _item(self, entry):
         version = entry["latestVersion"]
-        remote = RemoteFile(entry["cifUrl"], f"{entry['entryId']}-model_v{version}.cif.gz", None, None, "cif.gz", "gzip")
+        url = entry["cifUrl"]
+        model = f"{entry['entryId']}-model_v{version}.cif"
+        if not (isinstance(url, str) and url.startswith(("https://", "http://")) and url.endswith(f"/{model}")):
+            raise SourceError(f"AlphaFold gave the file address {url!r}, which is not the model file of {entry['entryId']}.")
+        remote = RemoteFile(url, f"{model}.gz", None, None, "cif.gz", "gzip")
         details = {
             "uniprot_accession": entry.get("uniprotAccession"),
             "organism": entry.get("organismScientificName"),
@@ -50,6 +56,10 @@ class Alphafold:
         }
         title = f"AlphaFold model of {entry.get('uniprotDescription') or entry.get('uniprotAccession')}"
         return Item(self.name, entry["entryId"], self.kind, title, (remote,), details=details)
+
+
+def _protein(entry_id):
+    return entry_id.removeprefix("AF-").rpartition("-F")[0]
 
 
 def _belongs(entry_id, accession, wanted):

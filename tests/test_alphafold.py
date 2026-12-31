@@ -78,7 +78,11 @@ def test_organism_is_refused_with_the_way_to_find_structures():
 
 def test_isoform_models_are_kept(server):
     entry = json.loads(saved("alphafold/prediction-P00330.json"))[0]
-    isoform = entry | {"entryId": "AF-P00330-2-F1", "cifUrl": "https://alphafold.ebi.ac.uk/files/AF-P00330-2-F1-model_v6.cif"}
+    isoform = entry | {
+        "entryId": "AF-P00330-2-F1",
+        "uniprotAccession": "P00330-2",
+        "cifUrl": "https://alphafold.ebi.ac.uk/files/AF-P00330-2-F1-model_v6.cif",
+    }
     server.add("/api/prediction/P00330", json.dumps([entry, isoform]))
     answer = source(server).find(Query(accession="P00330"), CLIENT, 10)
     assert [i.id for i in answer.items] == ["alphafold:AF-P00330-2-F1", "alphafold:AF-P00330-F1"]
@@ -105,3 +109,21 @@ def test_model_of_another_protein_is_left_out(server):
     server.add("/api/prediction/P00330", json.dumps([entry, other]))
     answer = source(server).find(Query(accession="P00330"), CLIENT, 10)
     assert [i.id for i in answer.items] == ["alphafold:AF-P00330-F1"]
+
+
+def test_entry_whose_protein_is_another_is_left_out(server):
+    entry = json.loads(saved("alphafold/prediction-P00330.json"))[0]
+    server.add("/api/prediction/P00330", json.dumps([entry | {"uniprotAccession": "P04637"}]))
+    assert source(server).find(Query(accession="P00330"), CLIENT, 10).items == []
+
+
+@pytest.mark.parametrize(
+    "url",
+    [None, 7, "ftp://alphafold.ebi.ac.uk/files/AF-P00330-F1-model_v6.cif", "https://alphafold.ebi.ac.uk/files/AF-P04637-F1-model_v6.cif"],
+)
+def test_file_address_that_does_not_fit_the_model_is_a_source_error(server, url):
+    entry = json.loads(saved("alphafold/prediction-P00330.json"))[0]
+    server.add("/api/prediction/P00330", json.dumps([entry | {"cifUrl": url}]))
+    with pytest.raises(SourceError) as error:
+        source(server).find(Query(accession="P00330"), CLIENT, 10)
+    assert str(error.value) == f"AlphaFold gave the file address {url!r}, which is not the model file of AF-P00330-F1."
