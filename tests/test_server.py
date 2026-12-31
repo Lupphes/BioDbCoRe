@@ -474,6 +474,18 @@ def test_long_source_error_of_a_fetch_is_cut(monkeypatch):
     assert str(error.value) == f"{first[:200]}\n{second[:200]}"
 
 
+def test_blast_local_accepts_the_path_that_fetch_gives_with_a_relative_data_folder(tmp_path, monkeypatch):
+    from test_blast import PROTEINS
+
+    _, target = blast_folder(tmp_path, monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BIODBCORE_DATA_DIR", "data")
+    data = toolset.blast_local(PROTEINS["sp|P00330|ADH1_YEAST"], "data/protein/test/proteins.fasta.gz", max_hits=1)
+    assert (data["database"], data["hits"][0]["subject"]) == ("protein/test/proteins.fasta.gz", "sp|P00330|ADH1_YEAST")
+    with pytest.raises(UsageError, match="outside the data folder"):
+        toolset.blast_local("MSIPET", "../outside.fa")
+
+
 def test_blast_local_refuses_a_database_folder_that_is_a_link(tmp_path, monkeypatch):
     _, target = blast_folder(tmp_path, monkeypatch)
     elsewhere = tmp_path / "elsewhere"

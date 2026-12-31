@@ -28,14 +28,14 @@ Tool results SHALL hold items, paths, sizes, checks and hits. They SHALL NOT hol
 - **THEN** the result holds the file path and the record, and no VCF line
 
 ### Requirement: Writes stay in the data folder
-The server SHALL write only below the data folder (`BIODBCORE_DATA_DIR`), and SHALL refuse a path argument that leaves it.
+The server SHALL write data files, records and BLAST databases only below the data folder (`BIODBCORE_DATA_DIR`), and SHALL refuse a path argument that leaves it. A BLAST search also writes its query file and a link in a new folder in the system temporary folder, and removes them when it ends.
 
 #### Scenario: Path escape
 - **WHEN** a client calls `fetch_data` with the subfolder `../outside`
 - **THEN** the call fails with "path outside the data folder" and nothing is written
 
 ### Requirement: BLAST reads only below the data folder
-`blast_local` SHALL accept as database only a FASTA file below the data folder, as a path relative to it or as an absolute path inside it, and SHALL refuse a path that leaves it, also through a symbolic link.
+`blast_local` SHALL accept as database only a FASTA file below the data folder, as a path relative to it, as an absolute path inside it, or as the path that `fetch_data` returned, and SHALL refuse a path that leaves it, also through a symbolic link.
 
 #### Scenario: Database outside
 - **WHEN** a client calls `blast_local` with the database `../etc/passwd`, `/etc/passwd`, or a symbolic link to a file outside the data folder

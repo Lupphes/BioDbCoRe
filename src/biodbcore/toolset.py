@@ -80,6 +80,9 @@ def blast_local(sequence, database, max_hits=None, evalue=None):
         raise UsageError("Give the database: a FASTA file below the data folder.")
     folder = core.data_folder().resolve()
     fasta = core.data_folder(subfolder=database)
+    from_here = Path(database).resolve()
+    if not fasta.exists() and from_here.is_relative_to(folder) and from_here.exists():
+        fasta = from_here
     result = blast.search(
         sequence,
         fasta,
