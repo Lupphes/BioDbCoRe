@@ -271,6 +271,10 @@ def resolve_item(item, available, client):
 def _ask(source, query, client, limit):
     try:
         answer = source.find(query, client, limit)
+        if isinstance(answer.total, bool) or not isinstance(answer.total, int) or answer.total < 0:
+            raise SourceError(f"{source.name} gave the total {_shown(answer.total)}, which is not a count.")
+        if not isinstance(answer.notes, list) or not all(isinstance(note, str) for note in answer.notes):
+            raise SourceError(f"{source.name} gave notes that are not a list of texts.")
         for found in answer.items:
             _check_item(source, found)
     except UNREADABLE as error:

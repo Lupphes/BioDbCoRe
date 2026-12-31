@@ -621,3 +621,28 @@ def test_a_file_name_that_ends_like_a_companion_file_is_a_source_error(server, t
     with pytest.raises(SourceError, match=r"^v gave the file name .* for X1, which ends like a file that BioDbCoRe keeps beside a download\.$"):
         core.fetch("v:X1", outdir=tmp_path, client=CLIENT, sources=[source])
     assert server.requests == []
+
+
+class Answers(Stub):
+    def __init__(self, name, answer):
+        super().__init__(name, Kind.GENOME)
+        self.answer = answer
+
+    def find(self, query, client, limit):
+        return self.answer
+
+
+@pytest.mark.parametrize(
+    ("answer", "message"),
+    [
+        (SourceAnswer([], None), "bad gave the total None, which is not a count."),
+        (SourceAnswer([], True), "bad gave the total True, which is not a count."),
+        (SourceAnswer([], -1), "bad gave the total -1, which is not a count."),
+        (SourceAnswer([], 0, None), "bad gave notes that are not a list of texts."),
+        (SourceAnswer([], 0, [1]), "bad gave notes that are not a list of texts."),
+    ],
+)
+def test_a_wrong_total_or_wrong_notes_give_a_warning_and_the_other_sources_answer(answer, message):
+    result = find(Answers("bad", answer), Stub("g", Kind.GENOME, [item("g", "X1")]), kind="genome", organism="Escherichia coli")
+    assert [i.accession for i in result.items] == ["X1"]
+    assert result.warnings == [f"bad failed: {message}"]
