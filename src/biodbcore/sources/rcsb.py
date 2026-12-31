@@ -64,7 +64,7 @@ class Rcsb:
             ids, total = [row["identifier"] for row in answer["result_set"]], answer["total_count"]
         except (KeyError, TypeError) as error:
             raise SourceError(f"RCSB gave an answer without {error} for {accession}.") from None
-        if not isinstance(total, int) or not all(isinstance(i, str) and matches(PDB, i) for i in ids):
+        if isinstance(total, bool) or not isinstance(total, int) or total < 0 or not all(isinstance(i, str) and matches(PDB, i) for i in ids):
             raise SourceError(f"RCSB gave an unexpected answer for {accession}.")
         return ids, total
 
