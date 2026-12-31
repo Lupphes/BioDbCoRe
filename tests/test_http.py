@@ -198,3 +198,25 @@ def test_retry_after_as_a_date(server):
     client, fake = make_client()
     client.get(url)
     assert 3 <= max(fake.sleeps) <= 6
+
+
+def test_a_303_answer_to_head_stays_head():
+    class Answer:
+        def __init__(self, status, headers):
+            self.status_code, self.headers, self.url = status, headers, "http://127.0.0.1:1/one"
+
+        def close(self):
+            pass
+
+    class Session:
+        def __init__(self):
+            self.calls = []
+
+        def request(self, method, url, **kwargs):
+            self.calls.append((method, url, kwargs["stream"]))
+            return Answer(303, {"Location": "/actual"}) if url.endswith("/one") else Answer(200, {"Content-Length": "5"})
+
+    client, _ = make_client()
+    client.session = Session()
+    client.head("http://127.0.0.1:1/one")
+    assert client.session.calls == [("HEAD", "http://127.0.0.1:1/one", False), ("HEAD", "http://127.0.0.1:1/actual", False)]

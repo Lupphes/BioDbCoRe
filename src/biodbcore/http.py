@@ -112,7 +112,7 @@ class Client:
             target = urljoin(response.url, location)
             if not address_allowed(target, hosts_for(KNOWN_HOSTS, start)):
                 raise SourceError(f"{urlsplit(start).hostname} redirected to {target[:200]}, which is not an https address of a known source.")
-            if response.status_code == 303:
+            if response.status_code == 303 and method != "HEAD":
                 method = "GET"
             url, params = target, None
         raise SourceError(f"{urlsplit(start).hostname} redirected more than {MAX_REDIRECTS} times.")
