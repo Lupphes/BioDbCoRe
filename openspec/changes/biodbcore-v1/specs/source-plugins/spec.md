@@ -24,6 +24,13 @@ A plugin that fails to load SHALL give one warning on stderr that names it, and 
 - **WHEN** a plugin raises an error on import
 - **THEN** stderr names the plugin and `find` answers from the other sources
 
+### Requirement: Answers of a plugin source are checked
+Each item of a plugin source SHALL have an accession that the source accepts, safe single file names and file sizes of 0 or more bytes; otherwise its whole answer SHALL give a source error that names it. A plugin source that sets `hosts` (domain names, or origins such as `http://127.0.0.1:8000`) SHALL also have its file addresses checked as for a built-in source. A plugin source without `hosts` keeps the addresses it gives.
+
+#### Scenario: Unsafe file name
+- **WHEN** a plugin source gives the file name `..`
+- **THEN** `find` warns `<source> failed:` and the name is not used
+
 ### Requirement: Core importable without CLI or MCP
 The core functions SHALL be importable and callable from Python without starting the CLI or the MCP server, so that the ToolUniverse plugin can call them.
 

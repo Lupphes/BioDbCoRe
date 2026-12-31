@@ -66,7 +66,7 @@ When one source fails, the answer SHALL hold the items of the other sources and 
 - **THEN** the CLI prints `<source> failed: <error>` on stderr and exits 1
 
 ### Requirement: Results are limited and deterministic
-The system SHALL return at most `max_results` items (default 10) with the total count, in the same order for the same remote data.
+The system SHALL return at most `max_results` items (default 10; at most 100 for an AI client) with the total count, in the same order for the same remote data.
 
 #### Scenario: Same query twice
 - **WHEN** the same find runs twice without a change in the remote data

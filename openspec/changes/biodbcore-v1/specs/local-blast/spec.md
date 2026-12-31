@@ -60,6 +60,17 @@ The BLAST tool SHALL accept one query sequence of at most 100,000 letters, with 
 - **WHEN** `max_hits` is 1000
 - **THEN** the search is refused with "max_hits must be a whole number from 1 to 100."
 
+#### Scenario: Huge e-value
+- **WHEN** `evalue` is 1001
+- **THEN** the search is refused with "evalue must be a number above 0 and at most 1000, for example 1e-5."
+
+### Requirement: BLAST+ sends nothing and stops in time
+Every BLAST+ process SHALL run with `BLAST_USAGE_REPORT=false`. For an AI client, each BLAST+ process SHALL stop after `BIODBCORE_BLAST_TIMEOUT` seconds (default 600), and the error SHALL name the setting.
+
+#### Scenario: Slow search for an AI client
+- **WHEN** `blastp` runs longer than the time limit
+- **THEN** it is stopped and the tool gives "blastp stopped after <n> seconds. The user can raise the time limit with the setting BIODBCORE_BLAST_TIMEOUT."
+
 ### Requirement: No hit is an answer
 A search without a hit below the e-value limit SHALL return zero hits and no error.
 

@@ -103,4 +103,19 @@ Every request SHALL have a connect timeout of 10 s and a read timeout of 60 s, u
 
 #### Scenario: No personal data
 - **WHEN** any request is sent
-- **THEN** it holds no user name or email address, and holds `NCBI_API_KEY` only for NCBI hosts when the user sets it
+- **THEN** it holds no user name or email address, and holds `NCBI_API_KEY` only over https to NCBI hosts when the user sets it
+
+### Requirement: Addresses stay on the hosts of the source
+A file address from a built-in source SHALL be https on a host of that source. A redirect SHALL go only to https on a known host (NCBI, EBI, RCSB, UniProt) or stay on the origin of the request, at most 5 times. An item accession SHALL be one that its source accepts, and a file name SHALL be one safe name of at most 200 characters, so that the final path stays in the data folder. A source answer that breaks these rules, or that BioDbCoRe cannot read, SHALL give a source error that names the source.
+
+#### Scenario: Redirect to another host
+- **WHEN** a request is redirected to `https://example.org/x`
+- **THEN** the redirect is not followed and the request fails with a source error
+
+#### Scenario: Item that is not an accession of its source
+- **WHEN** the user fetches `ncbi-genomes:../../taxonomy/taxon/4932#`
+- **THEN** the fetch is refused, exit 2, before any request
+
+#### Scenario: File name with a path
+- **WHEN** a source gives the file name `../x.fa`
+- **THEN** the fetch fails with a source error and writes nothing

@@ -13,6 +13,10 @@ The variants source SHALL search ENA analyses of type `SEQUENCE_VARIATION` under
 - **WHEN** the user finds `variants` for taxonomy id 4932
 - **THEN** the answer holds VCF items from ENA analyses of *Saccharomyces cerevisiae*
 
+#### Scenario: Too many analyses
+- **WHEN** more than 100,000 analyses match
+- **THEN** the search stops before it reads the rows and asks for a narrower taxon, exit 2
+
 #### Scenario: No VCF
 - **WHEN** the user finds `variants` for taxonomy id 562
 - **THEN** the answer has zero items, no error, and the CLI prints `No variants found for Escherichia coli (562) in ena-variants.`

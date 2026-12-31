@@ -36,7 +36,7 @@ A coverage filter SHALL be sent to ENA as a base count range, and SHALL fail wit
 - **THEN** the query holds `base_count>=482853040`
 
 ### Requirement: FASTQ files over https with checksums
-Each run item SHALL list its FASTQ files as https URLs with `fastq_bytes` and `fastq_md5` from ENA.
+Each run item SHALL list its FASTQ files as https URLs with `fastq_bytes` and `fastq_md5` from ENA. A run without FASTQ files SHALL be left out with a note.
 
 #### Scenario: Run files
 - **WHEN** the user previews `ena-reads:DRR001833`
