@@ -35,6 +35,10 @@ A tool SHALL return `{"status": "success", "data": ...}` with metadata and paths
 - **WHEN** `BioDbCoRe_fetch_data` is called with the subfolder `../outside`
 - **THEN** the result is `{"error": ...}` with "path outside the data folder" and nothing is written
 
+#### Scenario: BLAST database outside
+- **WHEN** `BioDbCoRe_blast_local` is called with the database `../etc/passwd`
+- **THEN** the result is `{"error": ...}` with "path outside the data folder" and BLAST+ does not run
+
 ### Requirement: Works without ToolUniverse
 The package SHALL list `tooluniverse` only in the extra `tooluniverse`, and SHALL import it only in `biodbcore.tooluniverse`.
 

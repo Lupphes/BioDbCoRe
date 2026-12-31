@@ -141,6 +141,9 @@ The owner confirms this table.
 | No data folder set (`fetch` without `--outdir` and without `BIODBCORE_DATA_DIR`, or `serve` without it) | Error that names both, exit 2. The server does not start. |
 | BLAST+ not installed | Error with the install command, exit 2. |
 | BLAST finds no hit | Zero hits, exit 0. |
+| BLAST query and database of different types | `tblastn` for protein against DNA, `blastx` for DNA against protein (D14). |
+| BLAST query over 100,000 letters, more than one sequence, or a letter that is not a sequence letter | Refused, exit 2. BLAST+ does not run. |
+| BLAST database path that is not a FASTA file | Refused with "not a FASTA file", exit 2. |
 | MCP call with a path outside the data folder | Refused. |
 | MCP call with a sequence over 100,000 letters | Refused. |
 | ToolUniverse not installed | BioDbCoRe works. Nothing loads the plugin entry point. |
@@ -171,7 +174,7 @@ CLI options use underscores, like the 0.1.3 options.
 ## Outside effects
 
 - **eukavarizer (`Lupphes/eukavarizer`), the one known user:** its modules `modules/local/biodbcore/ena` and `refseq` call `biodbcore --mode`. They pin the Docker image `luppo/biodbcore:1b8dd90e307a6937b09b9d7088f3b8ec5e8dacc8` and the conda package `luppo::biodbcore=0.1.3`. Nothing changes for it while that tag and that version stay published. This change deletes no old tag or version. 💡 likely correct: its `refseq` module already hits the HTTP 404, because it runs the same code. No change in that repository.
-- **Docker Hub:** `latest` moves on each release tag, not on each push. The image has ENTRYPOINT `biodbcore` and gets BLAST+ in 1.0.0. ⚠️ needs verification of the size growth: not built.
+- **Docker Hub:** `latest` moves on each release tag, not on each push. The image has ENTRYPOINT `biodbcore` and gets BLAST+ in 1.0.0: Debian `ncbi-blast+` 2.16.0 makes it grow from 286 MB to 546 MB (built on 2026-12-31).
 - **anaconda.org:** new versions need Python 3.11 or later. The licence field stays MIT (design D9).
 - **ToolUniverse (`mims-harvard/ToolUniverse`):** a user who installs `biodbcore[tooluniverse]` gets the BioDbCoRe tools in ToolUniverse through its plugin entry point. Nothing changes in that repository. A contribution there is task 6.1 and needs the owner's go and wording.
 - **Data sources:** fewer bytes from NCBI (no 263 MB summary per run). The tool stays under each published rate limit.
@@ -185,7 +188,7 @@ CLI options use underscores, like the 0.1.3 options.
 |---|---|---|---|
 | Data file download | Skipped when the record matches. | `.part` stays. The next call resumes. | File lock on `.part`. The second fails at once. |
 | Source record | Rewritten. The latest wins. | Written to a temporary file, then renamed. A file without a record is checked again on the next call. | Covered by the data file lock. |
-| BLAST database | Reused when the FASTA size and modification time match. | Built in a temporary folder, then renamed. A left temporary folder is removed on the next call. | Lock on the database folder. The second waits up to 10 minutes. |
+| BLAST database | Reused when the FASTA size and modification time match. The stamp file in the database folder holds both and the database type. | Built in `<file>.blastdb.building-*`, the stamp written last, then renamed to `<file>.blastdb`. A left building folder is removed on the next call. | Lock `<file>.blastdb.lock` around the build and the search. The second waits up to 10 minutes. |
 | HTTP GET to a source | Same answer or newer data. No state on the source side. | Nothing to clean up. | Rate limit per host is per process. Two processes can each use the full rate. |
 
 ## Dependencies and milestones
@@ -294,6 +297,10 @@ Decision: this package declares the entry point `biodbcore = "biodbcore.tooluniv
 | Separate pip package `biodbcore-tooluniverse` | the same entry point in a second package with its own release | the same tests in a second CI | ours | depends on `biodbcore` and `tooluniverse` | rejected: two versions to keep in step for no gain. `register_tool_configs` is for ToolUniverse's own sub-packages, the entry point loads the JSON configs |
 | Contribution to the ToolUniverse repository | a tool file in `src/tooluniverse/`, a JSON file in `src/tooluniverse/data/`, unit tests in `tests/unit/` above 90 % coverage, an example in `examples/`, their pre-commit checks, a pull request | their test suite and pre-commit hooks | the contributed code goes in under Apache-2.0. MIT allows that | ToolUniverse would depend on `biodbcore` or copy the calls | last step, task 6.1, only with the owner's go and wording |
 
+### D14. BLAST program from both sequence types
+
+The plan named `blastp` and `blastn` only. A protein against a genome and DNA against proteins are common questions, and BLAST+ answers them with `tblastn` and `blastx` without a new argument. Decision: the program comes from the types of the query and the database. A refusal ("protein query against a DNA database") was the other option: it is simpler, but it sends the user to BLAST+ by hand for the same answer. The type of a FASTA file comes from its first 100,000 sequence letters.
+
 ## Mocks
 
 The wording below is a decision. CLI output, stderr lines marked `(stderr)`:
@@ -315,6 +322,14 @@ $ biodbcore fetch ena-reads:SRR9330836 --outdir data
 
 $ biodbcore blast --query q.fa --database yeast.fa
 (stderr) BLAST+ is not installed. Install it with: conda install -c bioconda blast
+
+$ biodbcore blast --query P00330.fasta --database reviewed-559292.fasta.gz --max_hits 3
+(stderr) Building the BLAST database of reviewed-559292.fasta.gz.
+blastp: 348 letters against reviewed-559292.fasta.gz, 3 hits
+SUBJECT               IDENTITY  LENGTH  QUERY  SUBJECT_RANGE  STRAND  EVALUE
+sp|P00330|ADH1_YEAST  100.0     348     1-348  1-348                  0
+sp|P00331|ADH2_YEAST  93.1      348     1-348  1-348                  0
+sp|P07246|ADH3_YEAST  79.5      347     2-348  29-375                 0
 ```
 
 The sizes and checksums in these mocks are illustrations, not measured values, except the ones named in the specs.
@@ -375,7 +390,6 @@ A result is `{"status": "success", "data": {"items": [...], "total": 1}}` or `{"
 
 - ⚠️ Strain ids other than 559292 with Datasets `reference_only`: one id tested.
 - ⚠️ AlphaFold `x-goog-hash` as a file MD5: not compared, so version 1 does not use it.
-- ⚠️ Docker image size with BLAST+: not built.
 - ⚠️ A UniProt stream that stops early but ends as valid gzip: the gzip test passes. The live test compares the number of sequences with the UniProt count for one organism only.
 - ⚠️ More than 1,000 RCSB entries for one UniProt accession: `find` lists the newest 1,000 and gives the full total.
 - ⚠️ A PDB id in lower case: refused as an unknown accession. Only upper case is accepted.

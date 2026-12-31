@@ -7,7 +7,7 @@ Runs BLAST+ on the user's machine for one query sequence against a FASTA file, s
 ## ADDED Requirements
 
 ### Requirement: BLAST against a FASTA file
-The BLAST tool SHALL build a BLAST database from a FASTA file, choose `blastp` or `blastn` from the sequence type, and return the top hits with subject id, identity, alignment length, e-value and positions.
+The BLAST tool SHALL build a BLAST database from a FASTA file, choose the program from the sequence types of the query and the database (`blastp` for protein against protein, `blastn` for DNA against DNA, `tblastn` for protein against DNA, `blastx` for DNA against protein), and return the top hits with subject id, identity, alignment length, e-value, positions and, for a DNA database, the strand. A sequence is DNA when at least 90 % of its letters are `A`, `C`, `G`, `T`, `U` or `N`.
 
 #### Scenario: Protein hit
 - **WHEN** the user runs BLAST for residues 51 to 200 of P00330 against a FASTA file of reviewed yeast proteins
@@ -15,7 +15,34 @@ The BLAST tool SHALL build a BLAST database from a FASTA file, choose `blastp` o
 
 #### Scenario: DNA hit
 - **WHEN** the user runs BLAST for 600 bases of a yeast chromosome against the yeast genome
-- **THEN** the first hit is that chromosome at the same positions
+- **THEN** the first hit is that chromosome at the same positions, on the plus strand
+
+#### Scenario: DNA hit on the minus strand
+- **WHEN** the user runs BLAST for the reverse complement of those 600 bases
+- **THEN** the first hit is that chromosome at the same positions, end first, on the minus strand
+
+#### Scenario: Protein against a genome
+- **WHEN** the user runs BLAST for P00330 against the yeast genome
+- **THEN** the program is `tblastn` and the first hit is the ADH1 locus on chromosome XV
+
+#### Scenario: DNA against proteins
+- **WHEN** the user runs BLAST for 600 bases of a coding region against the reviewed yeast proteins
+- **THEN** the program is `blastx` and the first hit is the protein of that region
+
+### Requirement: Bounded query and result
+The BLAST tool SHALL accept one query sequence of at most 100,000 letters, with sequence letters only, and SHALL return at most `max_hits` hits (1 to 100, default 10) with titles cut to 200 characters. The arguments SHALL go to BLAST+ as separate arguments, never through a shell.
+
+#### Scenario: Long query
+- **WHEN** the query has 100,001 letters
+- **THEN** the search is refused with "The query has 100,001 letters. The most is 100,000." and BLAST+ does not run
+
+#### Scenario: Option in the query
+- **WHEN** the query is `MSIPET -out /tmp/x`
+- **THEN** the search is refused because the query holds a letter that is not a sequence letter
+
+#### Scenario: Too many hits asked
+- **WHEN** `max_hits` is 1000
+- **THEN** the search is refused with "max_hits must be a whole number from 1 to 100."
 
 ### Requirement: No hit is an answer
 A search without a hit below the e-value limit SHALL return zero hits and no error.
@@ -31,9 +58,21 @@ The BLAST tool SHALL reuse a database when the FASTA file has the same size and 
 - **WHEN** the user runs two searches against the same unchanged FASTA file
 - **THEN** the second search does not run `makeblastdb`
 
+#### Scenario: Changed FASTA
+- **WHEN** the FASTA file gets a new modification time
+- **THEN** the next search runs `makeblastdb` again
+
+#### Scenario: Stopped build
+- **WHEN** a search is killed while `makeblastdb` runs
+- **THEN** no `<file>.blastdb` folder is left, and the next search deletes the `<file>.blastdb.building-*` folder and builds again
+
+#### Scenario: Two searches at once
+- **WHEN** two searches against the same new FASTA file start at the same time
+- **THEN** one search builds the database, the other waits and uses it, and both give the hit
+
 ### Requirement: Missing BLAST+
 When BLAST+ is not on `PATH`, the tool SHALL fail with a message that gives the install command.
 
 #### Scenario: Not installed
 - **WHEN** `blastp` is not on `PATH`
-- **THEN** the message is `BLAST+ is not installed. Install it with: conda install -c bioconda blast`
+- **THEN** the message is `BLAST+ is not installed. Install it with: conda install -c bioconda blast`, the CLI exits 2, and `find`, `fetch` and `sources` still work

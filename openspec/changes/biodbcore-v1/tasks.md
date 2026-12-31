@@ -43,11 +43,11 @@ All checks run in Docker with only the repository mounted, through `script/test`
 
 ## 4. Milestone 4: local BLAST+ (release 1.0.0)
 
-- [ ] 4.1 Add the `blast-local` tool: find BLAST+ on `PATH`, detect the sequence type, build the database in a temporary folder and rename it, lock it, and reuse it when the FASTA size and modification time match. Verify: unit tests in a container with BLAST+ show one `makeblastdb` run for two searches, and the install message without BLAST+.
-- [ ] 4.2 Run `blastp` or `blastn` with tabular output and return the top hits (default 10, e-value 1e-5). Verify: unit tests with small FASTA files in `tests/data/`: a protein hit, a DNA hit at the right positions, and zero hits for a shuffled sequence.
-- [ ] 4.3 Add `biodbcore blast`, the MCP tool `blast_local` and the ToolUniverse tool `BioDbCoRe_blast_local`, which accept only FASTA files below the data folder and sequences up to 100,000 letters. Verify: CLI tests, and in-memory MCP and ToolUniverse tests for a hit, a refused path and a refused long sequence.
-- [ ] 4.4 Install `ncbi-blast+` in the Docker image and record the image size in the README. Set the version to 1.0.0. Verify: `docker run --rm --entrypoint blastp <image> -version` prints a version.
-- [ ] 4.5 Document BLAST in the README for CLI, MCP and ToolUniverse. Verify: the README commands run as written in Docker.
+- [x] 4.1 Add the `blast-local` tool: find BLAST+ on `PATH`, detect the sequence type, build the database in a temporary folder and rename it, lock it, and reuse it when the FASTA size and modification time match. Verify: unit tests in a container with BLAST+ show one `makeblastdb` run for two searches, and the install message without BLAST+.
+- [x] 4.2 Run `blastp`, `blastn`, `tblastn` or `blastx` (design D14) with tabular output and return the top hits (default 10, e-value 1e-5). Verify: unit tests with small FASTA files in `tests/data/`: a protein hit, a DNA hit at the right positions, and zero hits for a shuffled sequence.
+- [x] 4.3 Add `biodbcore blast`, the MCP tool `blast_local` and the ToolUniverse tool `BioDbCoRe_blast_local`, which accept only FASTA files below the data folder and sequences up to 100,000 letters. Verify: CLI tests, and in-memory MCP and ToolUniverse tests for a hit, a refused path and a refused long sequence.
+- [ ] 4.4 Install `ncbi-blast+` in the Docker image and record the image size in the README. Set the version to 1.0.0. Verify: `docker run --rm --entrypoint blastp <image> -version` prints a version. BLAST+ and the image size are done. The version stays 0.2.0 until the release, by the owner's word.
+- [x] 4.5 Document BLAST in the README for CLI, MCP and ToolUniverse. Verify: the README commands run as written in Docker.
 
 ## 5. Release check for version 1
 

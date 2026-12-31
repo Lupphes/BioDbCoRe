@@ -34,6 +34,10 @@ The Docker image SHALL have the ENTRYPOINT `biodbcore` and SHALL include BLAST+ 
 - **WHEN** a user runs `docker run --rm luppo/biodbcore:0.2.0 --help`
 - **THEN** the help lists `find`, `fetch` and `sources`
 
+#### Scenario: BLAST+ in Docker
+- **WHEN** a user runs `docker run --rm --entrypoint blastp luppo/biodbcore:1.0.0 -version`
+- **THEN** it prints the BLAST+ version
+
 ### Requirement: Old releases stay published
 Publishing SHALL NOT delete or overwrite an existing Docker tag other than `latest`, or an existing conda version.
 

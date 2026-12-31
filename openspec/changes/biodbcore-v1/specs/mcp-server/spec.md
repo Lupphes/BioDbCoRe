@@ -34,6 +34,17 @@ The server SHALL write only below the data folder (`BIODBCORE_DATA_DIR`), and SH
 - **WHEN** a client calls `fetch_data` with the subfolder `../outside`
 - **THEN** the call fails with "path outside the data folder" and nothing is written
 
+### Requirement: BLAST reads only below the data folder
+`blast_local` SHALL accept as database only a FASTA file below the data folder, as a path relative to it or as an absolute path inside it, and SHALL refuse a path that leaves it, also through a symbolic link.
+
+#### Scenario: Database outside
+- **WHEN** a client calls `blast_local` with the database `../etc/passwd`, `/etc/passwd`, or a symbolic link to a file outside the data folder
+- **THEN** the call fails with "path outside the data folder" and BLAST+ does not run
+
+#### Scenario: Path from fetch_data
+- **WHEN** a client calls `blast_local` with the absolute path that `fetch_data` returned
+- **THEN** the search runs and the result names the database relative to the data folder
+
 ### Requirement: Progress and resume for long downloads
 `fetch_data` SHALL send progress notifications, and a repeat call after a client timeout SHALL resume the `.part` file.
 

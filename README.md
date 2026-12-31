@@ -28,7 +28,7 @@ With conda:
 conda install -c luppo -c conda-forge biodbcore
 ```
 
-With Docker. The image writes to `/data`, so mount a folder there, or the files are lost when the container stops:
+With Docker. The image is 546 MB, of which BLAST+ is 260 MB. It writes to `/data`, so mount a folder there, or the files are lost when the container stops:
 
 ```sh
 docker run --rm -v "$PWD/data:/data" luppo/biodbcore find --kind genome --organism "Saccharomyces cerevisiae"
@@ -156,13 +156,54 @@ Refused: GCF_000146045.2 has 1 file, 3.8 MB in total. The limit is 1 MB.
 Only the user can raise the limit, with the setting BIODBCORE_MAX_BYTES.
 ```
 
+## Search with BLAST
+
+`blast` searches one sequence against a FASTA file with BLAST+ on your machine. It needs BLAST+ on `PATH`; the Docker image has it. Install it with `conda install -c bioconda blast`.
+
+```sh
+biodbcore fetch uniprot:reviewed-559292 --outdir data
+biodbcore fetch uniprot:P00330 --outdir data
+gunzip -k data/protein/P00330/P00330.fasta.gz
+```
+
+```console
+$ biodbcore blast --query data/protein/P00330/P00330.fasta --database data/protein/reviewed-559292/reviewed-559292.fasta.gz --max_hits 3
+Building the BLAST database of reviewed-559292.fasta.gz.
+blastp: 348 letters against reviewed-559292.fasta.gz, 3 hits
+SUBJECT               IDENTITY  LENGTH  QUERY  SUBJECT_RANGE  STRAND  EVALUE
+sp|P00330|ADH1_YEAST  100.0     348     1-348  1-348                  0
+sp|P00331|ADH2_YEAST  93.1      348     1-348  1-348                  0
+sp|P07246|ADH3_YEAST  79.5      347     2-348  29-375                 0
+```
+
+Give the query as a FASTA file with one sequence (`--query`), or as letters (`--sequence`). The query has at most 100,000 letters. BioDbCoRe chooses the program from the two sequence types:
+
+| Query | Database | Program |
+|---|---|---|
+| protein | protein | `blastp` |
+| DNA | DNA | `blastn` |
+| protein | DNA | `tblastn` |
+| DNA | protein | `blastx` |
+
+A sequence is DNA when at least 90 % of its letters are `A`, `C`, `G`, `T`, `U` or `N`. For a DNA database, `STRAND` tells whether the hit is on the plus or the minus strand. `--max_hits` (1 to 100, default 10) and `--evalue` (default `1e-5`) limit the hits. `--json` gives the result as JSON. No hit is an answer, not an error:
+
+```console
+$ biodbcore blast --query shuffled.fa --database data/genome/GCF_000146045.2/GCF_000146045.2_R64_genomic.fna.gz
+Building the BLAST database of GCF_000146045.2_R64_genomic.fna.gz.
+blastn: 600 letters against GCF_000146045.2_R64_genomic.fna.gz, 0 hits
+No hit with an e-value below 1e-05.
+```
+
+The first search builds the BLAST database in `<file>.blastdb` beside the FASTA file. Later searches use it again, until the size or the modification time of the FASTA file changes. `<file>.blastdb.lock` lets one search at a time use the database; a second search waits up to 10 minutes. A build that stopped leaves a `<file>.blastdb.building-*` folder, which the next search deletes.
+
 ## Use it from an AI client (MCP)
 
-`biodbcore serve` runs an MCP server over stdio. It gives three tools:
+`biodbcore serve` runs an MCP server over stdio. It gives four tools:
 
 - `find_data`: finds items, as `find` does. It downloads nothing.
 - `fetch_data`: downloads the files of one item into the data folder, as `fetch` does. Its `subfolder` argument must stay inside the data folder. It sends progress, and a second call resumes a download that a client cancelled.
-- `list_sources`: lists the installed sources.
+- `blast_local`: runs `blast` for one sequence against a FASTA file below the data folder. It refuses a path outside the data folder, also through a symbolic link. It returns at most 100 hits, with titles cut to 200 characters.
+- `list_sources`: lists the installed sources and tools.
 
 The results hold items, paths, sizes and checks, never file content. A failure gives the same text as the CLI, except the size limit text, which names the setting. Set the data folder with `BIODBCORE_DATA_DIR`. The size limit `BIODBCORE_MAX_BYTES` (default 2 GB) is a ceiling that the model cannot raise.
 
@@ -202,13 +243,15 @@ BioDbCoRe is also a [ToolUniverse](https://github.com/mims-harvard/ToolUniverse)
 pip install ".[tooluniverse]"
 ```
 
-ToolUniverse then loads three tools: `BioDbCoRe_find_data`, `BioDbCoRe_fetch_data` and `BioDbCoRe_list_sources`. They take the same arguments as the MCP tools and give `{"status": "success", "data": ...}`, or `{"error": ...}` with the CLI text. Set the data folder with `BIODBCORE_DATA_DIR`:
+ToolUniverse then loads four tools: `BioDbCoRe_find_data`, `BioDbCoRe_fetch_data`, `BioDbCoRe_blast_local` and `BioDbCoRe_list_sources`. They take the same arguments as the MCP tools and give `{"status": "success", "data": ...}`, or `{"error": ...}` with the CLI text. Set the data folder with `BIODBCORE_DATA_DIR`:
 
 ```sh
 export BIODBCORE_DATA_DIR="$HOME/biodata"
 tu info BioDbCoRe_find_data
 tu run BioDbCoRe_find_data kind=genome organism="Saccharomyces cerevisiae"
 tu run BioDbCoRe_fetch_data item=ncbi-genomes:GCF_000146045.2
+tu run BioDbCoRe_fetch_data item=uniprot:reviewed-559292
+tu run BioDbCoRe_blast_local sequence=MSIPETQKGVIFYESHGKLEYKDIPVPKPKANELLINVKYSGVCHTDLHAWHGDWPLPVKLPLVGGHEGAGVVVG database=protein/reviewed-559292/reviewed-559292.fasta.gz max_hits=3
 ```
 
 From Python:
