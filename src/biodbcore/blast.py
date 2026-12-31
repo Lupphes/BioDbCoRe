@@ -94,10 +94,12 @@ def search(query, database, max_hits=DEFAULT_MAX_HITS, evalue=DEFAULT_EVALUE):
 
 
 def _query_letters(query):
-    lines = str(query).splitlines()
+    lines = [line for line in str(query).splitlines() if line.strip()]
     headers = sum(1 for line in lines if line.startswith(">"))
     if headers > 1:
         raise UsageError(f"The query must be one sequence. It has {headers}.")
+    if headers and not lines[0].startswith(">"):
+        raise UsageError("The header line must be the first line of the query.")
     letters = "".join("".join(line.split()) for line in lines if not line.startswith(">"))
     if not letters:
         raise UsageError("The query has no sequence.")

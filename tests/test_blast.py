@@ -315,3 +315,9 @@ def test_folder_that_cannot_be_written_is_a_clear_error(proteins, monkeypatch):
     with pytest.raises(BioDbCoReError) as error:
         blast.search(PROTEINS["sp|P00330|ADH1_YEAST"], proteins)
     assert str(error.value) == "Cannot write the BLAST database beside proteins.fasta.gz: Permission denied."
+
+
+def test_letters_before_the_header_are_refused(proteins):
+    with pytest.raises(UsageError) as error:
+        blast.search("MSIPET\n>b\nMSIPET", proteins)
+    assert str(error.value) == "The header line must be the first line of the query."
