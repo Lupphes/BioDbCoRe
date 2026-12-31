@@ -484,3 +484,15 @@ def test_blast_stopped_with_ctrl_c_says_stopped(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr(cli.blast, "search", stopped)
     code = cli.main(["blast", "--sequence", "MSIPET", "--database", str(genome)])
     assert (code, capsys.readouterr().err) == (130, "Stopped.\n")
+
+
+def test_fetch_stopped_with_ctrl_c_says_when_the_partial_file_resumes(tmp_path, capsys, monkeypatch):
+    def stopped(*arguments, **keywords):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli.core, "fetch", stopped)
+    code = cli.main(["fetch", "uniprot:P00330", "--outdir", str(tmp_path)])
+    assert (code, capsys.readouterr().err) == (
+        130,
+        "Stopped. A partial file stays as .part. The next fetch resumes it if the source gives an MD5, and starts it again if not.\n",
+    )
