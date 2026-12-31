@@ -1,5 +1,5 @@
 from . import core, registry
-from .errors import FetchError, UsageError, write_failure
+from .errors import FetchError, SourceError, UsageError, write_failure
 
 FIND_DESCRIPTION = (
     "Find biological data files (genome, reads, variants, protein, structure) for an organism or an accession. "
@@ -30,20 +30,25 @@ TEXT_LIMIT = 200
 
 
 def find_data(kind=None, organism=None, taxonomy_id=None, accession=None, filters=None, max_results=None, **context):
-    result = core.find(
-        kind=kind,
-        organism=organism,
-        taxonomy_id=taxonomy_id,
-        accession=accession,
-        filters=filters,
-        max_results=core.DEFAULT_MAX_RESULTS if max_results is None else max_results,
-        **context,
-    )
+    try:
+        result = core.find(
+            kind=kind,
+            organism=organism,
+            taxonomy_id=taxonomy_id,
+            accession=accession,
+            filters=filters,
+            max_results=core.DEFAULT_MAX_RESULTS if max_results is None else max_results,
+            **context,
+        )
+    except SourceError as error:
+        raise SourceError("\n".join(_clip(line) for line in str(error).splitlines())) from None
+    notes = [_clip(note) for note in result.notes]
     if result.message:
-        raise UsageError("\n".join([*(f"Warning: {_clip(warning)}" for warning in result.warnings), *result.notes, result.message]))
+        raise UsageError("\n".join([*(f"Warning: {_clip(warning)}" for warning in result.warnings), *notes, result.message]))
     data = result.to_dict()
     data["items"] = [_clip_item(item) for item in data["items"]]
     data["warnings"] = [_clip(warning) for warning in data["warnings"]]
+    data["notes"] = notes
     return data
 
 

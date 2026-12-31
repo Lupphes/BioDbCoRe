@@ -13,7 +13,7 @@ pytest.importorskip("mcp")
 from mcp import Client
 
 from biodbcore import core, toolset
-from biodbcore.errors import UsageError
+from biodbcore.errors import SourceError, UsageError
 from biodbcore.http import Client as HttpClient
 from biodbcore.server import build_server
 from biodbcore.sources.ena_variants import EnaVariants
@@ -360,3 +360,22 @@ def test_long_warnings_are_cut(monkeypatch):
     assert str(error.value) == f"Warning: {warning[:200]}\nNothing found for P1 in rcsb."
     found.message = ""
     assert toolset.find_data(accession="P1")["warnings"] == [warning[:200]]
+
+
+def test_long_source_errors_and_notes_are_cut(monkeypatch):
+    first, second, note = "rcsb: " + "x" * 400, "alphafold: " + "y" * 400, "RCSB gave no details for " + "z" * 400
+
+    def failing(**arguments):
+        raise SourceError(f"{first}\n{second}")
+
+    monkeypatch.setattr(core, "find", failing)
+    with pytest.raises(SourceError) as error:
+        toolset.find_data(accession="P1")
+    assert str(error.value) == f"{first[:200]}\n{second[:200]}"
+    found = core.FindResult("structure", searched=["rcsb"], notes=[note], message="Nothing found for P1 in rcsb.")
+    monkeypatch.setattr(core, "find", lambda **arguments: found)
+    with pytest.raises(UsageError) as error:
+        toolset.find_data(accession="P1")
+    assert str(error.value) == f"{note[:200]}\nNothing found for P1 in rcsb."
+    found.message = ""
+    assert toolset.find_data(accession="P1")["notes"] == [note[:200]]
