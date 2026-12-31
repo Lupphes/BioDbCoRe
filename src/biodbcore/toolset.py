@@ -11,7 +11,7 @@ FETCH_DESCRIPTION = (
     "Download the files of one item from find_data into the data folder. "
     "Resumes partial files and checks checksums. Refuses files above max_bytes. Returns paths, not file content."
 )
-BLAST_DESCRIPTION = "Run local BLAST+ for one sequence against a FASTA file in the data folder. Returns the top hits."
+BLAST_DESCRIPTION = blast.BlastLocal.description
 SOURCES_DESCRIPTION = "List the data sources and tools that are installed, with the kinds each one serves."
 ARGUMENTS = {
     "kind": "genome, reads, variants, protein or structure. Needed with organism or taxonomy_id. Structures are found by accession only.",
@@ -65,7 +65,7 @@ def find_data(kind=None, organism=None, taxonomy_id=None, accession=None, filter
 
 def fetch_data(item, subfolder=None, max_bytes=None, progress=None, **context):
     try:
-        result = core.fetch(item, max_bytes=max_bytes, subfolder=subfolder, fixed_limit=True, progress=progress, **context)
+        result = core.fetch(item, core.data_folder().absolute(), max_bytes, subfolder=subfolder, fixed_limit=True, progress=progress, **context)
     except SourceError as error:
         raise SourceError("\n".join(_clip(line) for line in str(error).splitlines())) from None
     except OSError as error:
@@ -80,9 +80,6 @@ def blast_local(sequence, database, max_hits=None, evalue=None):
         raise UsageError("Give the database: a FASTA file below the data folder.")
     folder = core.data_folder().resolve()
     fasta = core.data_folder(subfolder=database)
-    from_here = Path(database).resolve()
-    if not fasta.exists() and from_here.is_relative_to(folder) and from_here.exists():
-        fasta = from_here
     result = blast.search(
         sequence,
         fasta,

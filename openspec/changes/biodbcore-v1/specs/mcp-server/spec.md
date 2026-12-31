@@ -35,7 +35,7 @@ The server SHALL write data files, records and BLAST databases only below the da
 - **THEN** the call fails with "path outside the data folder" and nothing is written
 
 ### Requirement: BLAST reads only below the data folder
-`blast_local` SHALL accept as database only a FASTA file below the data folder, as a path relative to it, as an absolute path inside it, or as the path that `fetch_data` returned, and SHALL refuse a path that leaves it, also through a symbolic link.
+`blast_local` SHALL accept as database only a FASTA file below the data folder, as a path relative to it, or as an absolute path inside it, such as the path that `fetch_data` returns, and SHALL refuse a path that leaves it, also through a symbolic link.
 
 #### Scenario: Database outside
 - **WHEN** a client calls `blast_local` with the database `../etc/passwd`, `/etc/passwd`, or a symbolic link to a file outside the data folder
@@ -53,7 +53,7 @@ The server SHALL write data files, records and BLAST databases only below the da
 - **THEN** the second call resumes from the size of the `.part` file
 
 ### Requirement: Errors the model can read
-Expected failures (nothing found, size limit, unknown organism, checksum mismatch) SHALL return a tool error with the same text as the CLI. Only the size limit text differs: it names the setting `BIODBCORE_MAX_BYTES`, not `--max_bytes`.
+Expected failures (nothing found, size limit, unknown organism, checksum mismatch) SHALL return a tool error with the CLI text, with each line from a source cut to 200 characters. Only the size limit text differs: it names the setting `BIODBCORE_MAX_BYTES`, not `--max_bytes`.
 
 #### Scenario: Size limit
 - **WHEN** `fetch_data` is called for an item above the size limit

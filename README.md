@@ -205,7 +205,7 @@ The first search builds the BLAST database in `<file>.blastdb` beside the FASTA 
 - `blast_local`: runs `blast` for one sequence against a FASTA file below the data folder. It refuses a path outside the data folder, also through a symbolic link. It returns at most 100 hits, with titles cut to 200 characters.
 - `list_sources`: lists the installed sources and tools.
 
-The results hold items, paths, sizes and checks, never file content. A failure gives the same text as the CLI, except the size limit text, which names the setting. Set the data folder with `BIODBCORE_DATA_DIR`. The size limit `BIODBCORE_MAX_BYTES` (default 2 GB) is a ceiling that the model cannot raise.
+The results hold items, paths, sizes and checks, never file content. A failure gives the CLI text, with each line from a source cut to 200 characters. Only the size limit text differs: it names the setting. Set the data folder with `BIODBCORE_DATA_DIR`. The size limit `BIODBCORE_MAX_BYTES` (default 2 GB) is a ceiling that the model cannot raise.
 
 Claude Code, with pip:
 
@@ -243,7 +243,7 @@ BioDbCoRe is also a [ToolUniverse](https://github.com/mims-harvard/ToolUniverse)
 pip install ".[tooluniverse]"
 ```
 
-ToolUniverse then loads four tools: `BioDbCoRe_find_data`, `BioDbCoRe_fetch_data`, `BioDbCoRe_blast_local` and `BioDbCoRe_list_sources`. They take the same arguments as the MCP tools and give `{"status": "success", "data": ...}`, or `{"error": ...}` with the CLI text. Set the data folder with `BIODBCORE_DATA_DIR`:
+ToolUniverse then loads four tools: `BioDbCoRe_find_data`, `BioDbCoRe_fetch_data`, `BioDbCoRe_blast_local` and `BioDbCoRe_list_sources`. They take the same arguments as the MCP tools and give `{"status": "success", "data": ...}`, or `{"error": ...}` with the text of the MCP tool. Set the data folder with `BIODBCORE_DATA_DIR`:
 
 ```sh
 export BIODBCORE_DATA_DIR="$HOME/biodata"

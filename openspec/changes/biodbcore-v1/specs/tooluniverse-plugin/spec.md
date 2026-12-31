@@ -11,7 +11,7 @@ The package SHALL declare the entry point `biodbcore` in the group `tooluniverse
 
 #### Scenario: Tools load
 - **WHEN** ToolUniverse 1.6.4 loads its tools with `biodbcore[tooluniverse]` installed
-- **THEN** the tool list holds `BioDbCoRe_find_data`, `BioDbCoRe_fetch_data` and `BioDbCoRe_list_sources`
+- **THEN** the tool list holds `BioDbCoRe_find_data`, `BioDbCoRe_fetch_data`, `BioDbCoRe_blast_local` and `BioDbCoRe_list_sources`
 
 ### Requirement: Same core as the CLI and MCP
 The ToolUniverse tools SHALL call the same core functions as the MCP tools, with the same descriptions and arguments, and SHALL return the same items.
@@ -21,7 +21,7 @@ The ToolUniverse tools SHALL call the same core functions as the MCP tools, with
 - **THEN** its data holds the same item as `biodbcore find --accession GCF_000146045.2 --json`
 
 ### Requirement: Results and errors
-A tool SHALL return `{"status": "success", "data": ...}` with metadata and paths only, never file content, and text from a source cut to 200 characters. An expected failure SHALL return `{"error": ...}` with the CLI text, or for the size limit with the text of the MCP tool, and SHALL NOT raise. Writes SHALL stay below the data folder.
+A tool SHALL return `{"status": "success", "data": ...}` with metadata and paths only, never file content, and text from a source cut to 200 characters. An expected failure SHALL return `{"error": ...}` with the CLI text, or for the size limit with the text of the MCP tool, and SHALL NOT raise. Writes SHALL stay below the data folder, except the temporary query file of a BLAST search, which goes in the system temporary folder.
 
 #### Scenario: Size limit
 - **WHEN** `BioDbCoRe_fetch_data` is called for an item whose known size is above the size limit

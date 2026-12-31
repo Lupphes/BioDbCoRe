@@ -462,7 +462,8 @@ def test_blast_local_with_a_broken_file_is_a_readable_tool_error(tmp_path, monke
     assert text_of(result).startswith("Cannot read proteins.fasta.gz: ")
 
 
-def test_long_source_error_of_a_fetch_is_cut(monkeypatch):
+def test_long_source_error_of_a_fetch_is_cut(monkeypatch, tmp_path):
+    monkeypatch.setenv("BIODBCORE_DATA_DIR", str(tmp_path))
     first, second = "uniprot: " + "x" * 1200, "second line " + "y" * 400
 
     def failing(*arguments, **keywords):
@@ -474,16 +475,33 @@ def test_long_source_error_of_a_fetch_is_cut(monkeypatch):
     assert str(error.value) == f"{first[:200]}\n{second[:200]}"
 
 
-def test_blast_local_accepts_the_path_that_fetch_gives_with_a_relative_data_folder(tmp_path, monkeypatch):
+def test_fetch_gives_an_absolute_path_that_blast_local_accepts(tmp_path, monkeypatch, server):
     from test_blast import PROTEINS
 
-    _, target = blast_folder(tmp_path, monkeypatch)
+    blast_folder(tmp_path, monkeypatch)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("BIODBCORE_DATA_DIR", "data")
+    serve_erz(server)
+    result = call(local_server(server), "fetch_data", {"item": "ena-variants:ERZ290008"})
+    path = json.loads(text_of(result))["files"][0]["path"]
+    assert path == str(tmp_path / "data" / "variants" / "ERZ290008" / "WA_RM_2_T4.de_novo.vcf.gz")
+    nested = tmp_path / "data" / "data" / "protein" / "test" / "proteins.fasta.gz"
+    nested.parent.mkdir(parents=True)
+    nested.write_text(">sp|Q99999|OTHER_TEST Other\nMKVLAAGIVALLLAAGCSS\n")
     data = toolset.blast_local(PROTEINS["sp|P00330|ADH1_YEAST"], "data/protein/test/proteins.fasta.gz", max_hits=1)
-    assert (data["database"], data["hits"][0]["subject"]) == ("protein/test/proteins.fasta.gz", "sp|P00330|ADH1_YEAST")
-    with pytest.raises(UsageError, match="outside the data folder"):
-        toolset.blast_local("MSIPET", "../outside.fa")
+    assert (data["database"], data["hits"]) == ("data/protein/test/proteins.fasta.gz", [])
+
+
+@pytest.mark.parametrize("length", [300, 250])
+def test_blast_local_with_a_very_long_name_is_a_tool_error(tmp_path, monkeypatch, length):
+    folder, _ = blast_folder(tmp_path, monkeypatch)
+    name = "x" * (length - 3) + ".fa"
+    if length < 255:
+        (folder / name).write_text(">x\nMSIPETQKGV\n")
+    result = call(build_server(sources=[]), "blast_local", {"sequence": "MSIPETQKGV", "database": name})
+    assert result.is_error is True
+    assert "Error executing tool" not in text_of(result)
+
 
 
 def test_blast_local_refuses_a_database_folder_that_is_a_link(tmp_path, monkeypatch):
