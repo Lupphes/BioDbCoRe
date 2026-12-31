@@ -68,7 +68,6 @@ class BlastResult:
 
 class BlastLocal:
     name = "blast-local"
-    description = "Run local BLAST+ for one sequence against a FASTA file. Returns the top hits."
 
 
 def search(query, database, max_hits=DEFAULT_MAX_HITS, evalue=DEFAULT_EVALUE):
