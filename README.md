@@ -203,7 +203,7 @@ The first search builds the BLAST database in `<file>.blastdb` beside the FASTA 
 `biodbcore serve` runs an MCP server over stdio. It gives four tools:
 
 - `find_data`: finds items, as `find` does. It downloads nothing.
-- `fetch_data`: downloads the files of one item into the data folder, as `fetch` does. Its `subfolder` argument must stay inside the data folder. It sends progress, and a second call resumes a download that a client cancelled.
+- `fetch_data`: downloads the files of one item into the data folder, as `fetch` does. Its `subfolder` argument must stay inside the data folder. It sends progress, and a second call resumes a download that a client cancelled, when the source gives an MD5 for the file.
 - `blast_local`: runs `blast` for one sequence against a FASTA file below the data folder. Give the query as `query`, a FASTA file with one sequence below the data folder (for example the path that `fetch_data` gives for `uniprot:P00330`), or as `sequence`, letters that you typed. Give one of the two, not both. The descriptions tell the model to fetch a known protein and never to write a sequence from memory. It refuses a path outside the data folder, also through a symbolic link. It returns at most 100 hits, with titles cut to 200 characters, and names the query that it searched (`query`, `query_id`, `query_letters`).
 - `list_sources`: lists the installed sources and tools.
 

@@ -19,7 +19,7 @@
   {
     "name": "BioDbCoRe_fetch_data",
     "type": "BioDbCoReFetchData",
-    "description": "Download the files of one item from find_data into the data folder. Resumes partial files and checks checksums. Refuses files above max_bytes. Returns paths, not file content.",
+    "description": "Download the files of one item from find_data into the data folder. Resumes partial files that have an MD5 from the source, and checks checksums. Refuses files above max_bytes. Returns paths, not file content.",
     "parameter": {
       "type": "object",
       "properties": {

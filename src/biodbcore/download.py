@@ -74,12 +74,14 @@ def _transfer_with_resume(client, remote, part, max_bytes, progress):
     total = f" of {format_bytes(remote.bytes)}" if remote.bytes is not None else ""
     raise FetchError(
         f"The download of {remote.name} stopped at {format_bytes(done)}{total} after {RETRIES + 1} tries "
-        f"({failure}). Run fetch again to continue."
+        f"({failure}). Run fetch again to {'continue' if remote.md5 else 'start it again'}."
     )
 
 
 def _transfer(client, remote, part, max_bytes, progress, known):
     digest = hashlib.md5()
+    if not remote.md5:
+        part.unlink(missing_ok=True)
     offset = part.stat().st_size if part.exists() else 0
     if remote.bytes is None and max_bytes is not None and offset > max_bytes:
         part.unlink()
@@ -134,9 +136,8 @@ def _transfer(client, remote, part, max_bytes, progress, known):
                 if progress:
                     progress(remote.name, size, remote.bytes)
     if total is not None and size != total:
-        raise FetchError(
-            f"{remote.name} ended at {size} of {total} bytes. The partial file stays, and the next fetch resumes it."
-        )
+        then = "The partial file stays, and the next fetch resumes it." if remote.md5 else "The next fetch starts it again."
+        raise FetchError(f"{remote.name} ended at {size} of {total} bytes. {then}")
     return digest.hexdigest(), size
 
 

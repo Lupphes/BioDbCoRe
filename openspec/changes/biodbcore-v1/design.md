@@ -27,9 +27,9 @@ Version 1 replaces this code. These faults are the reason, and the new code must
 | NCBI genomes FTP | through the Datasets `links` call (`FTP_LINK`) | Content-Length | `md5checksums.txt` | yes |
 | ENA reads | by taxon, filters | `fastq_bytes` | `fastq_md5` | yes |
 | ENA analysis VCF | `tax_tree(<id>) AND analysis_type="SEQUENCE_VARIATION"` | `submitted_bytes` | `submitted_md5` | yes |
-| UniProt REST | by accession, or `taxonomy_id:<id> AND reviewed:true` with the count in `X-Total-Results` | no (chunked) | no | yes, with `Accept-Encoding: identity` |
-| AlphaFold | `api/prediction/<UniProt accession or model id>` | no | `x-goog-hash`, not compared | yes, gzip form only |
-| RCSB PDB | search API by UniProt accession, GraphQL by PDB id | Content-Length, not read before download | no documented checksum | `.cif.gz` yes |
+| UniProt REST | by accession, or `taxonomy_id:<id> AND reviewed:true` with the count in `X-Total-Results` | no (chunked) | no | no: without an MD5, each try starts again |
+| AlphaFold | `api/prediction/<UniProt accession or model id>` | no | `x-goog-hash`, not compared | no: without an MD5, each try starts again |
+| RCSB PDB | search API by UniProt accession, GraphQL by PDB id | Content-Length, not read before download | no documented checksum | no: without an MD5, each try starts again |
 
 - Datasets `reference_only` returns GCF_000240185.1 for *K. pneumoniae* 573 and GCF_052040795.2 for zebrafish 7955, the right ones. It returns 2 reference genomes for *E. coli* 562 and 1 for the strain id 559292.
 - Datasets resolves the name "Saccharomyces cerevisiae" to taxon 4932.
@@ -129,7 +129,7 @@ The owner confirms this table.
 | Source gives an MD5 (ENA, NCBI FTP) | MD5 checked. Mismatch: `.part` deleted, fetch fails, exit 1. |
 | Source gives no MD5 (UniProt, AlphaFold, RCSB) | Size checked when known, gzip test for `.gz`. Record says `checksum: none from source`. |
 | Source does not resume (HTTP 200 to a range request) | Download starts again from byte 0. |
-| `.part` file exists | Resume from its size. |
+| `.part` file exists | Resume from its size when the source gives an MD5. Without an MD5, start again from byte 0, because nothing ties the `.part` file to the current revision. |
 | Final file exists with a matching record and MD5 | Skipped, no request. |
 | Final file exists with a matching record, but its MD5 changed | Downloaded again, and counted against the size limit. |
 | Final file exists without a record (crash between rename and record) | Checked against the source MD5 or size. Match: record written. Mismatch or no way to check: downloaded again. |
@@ -190,9 +190,9 @@ CLI options use underscores, like the 0.1.3 options.
 
 | Write or send | Repeat | Crash halfway | Two at once |
 |---|---|---|---|
-| Data file download | Skipped when the record matches. | `.part` stays. The next call resumes. | File lock on `.part`. The second fails at once. |
+| Data file download | Skipped when the record matches and an MD5 confirms the file. | `.part` stays. The next call resumes it when the source gives an MD5, and starts again otherwise. | File lock on `.part`. The second fails at once. |
 | Source record | Rewritten. The latest wins. | Written to a temporary file, then renamed. A file without a record is checked again on the next call. | Covered by the data file lock. |
-| BLAST database | Reused when the FASTA size and modification time match. The stamp file in the database folder holds both and the database type. | Built in `<file>.blastdb.building-*`, the stamp written last, then renamed to `<file>.blastdb`. A left building folder is removed on the next call. | Lock `<file>.blastdb.lock` around the build and the search. The second waits up to 10 minutes. |
+| BLAST database | Reused when the FASTA size and modification time match. The stamp file in the database folder holds both and the database type. | Built in `<file>.blastdb.building-*`, the stamp written last and the building mark removed, then renamed to `<file>.blastdb`. A rebuild refuses a `<file>.blastdb` that holds more than the stamp and the `db.*` files. A left building folder is removed on the next call. | Lock `<file>.blastdb.lock` around the build and the search. The second waits up to 10 minutes. |
 | HTTP GET to a source | Same answer or newer data. No state on the source side. | Nothing to clean up. | Rate limit per host is per process. Two processes can each use the full rate. |
 
 ## Dependencies and milestones
@@ -260,7 +260,7 @@ A repeated fetch trusts a present file only after its MD5 matches the source, or
 
 ### D7. MCP calls are synchronous
 
-`fetch_data` blocks until the files are done and sends progress notifications. A client timeout leaves a `.part` file, and the next call resumes it. The download runs in a worker thread. After each 64 kB chunk it checks whether the client cancelled the call, and stops there, so the `.part` file stays. Progress goes out at most every 0.5 s, summed over the files of one call, so it only rises. The server holds one HTTP client for all calls, so the rate limit per host also holds for parallel calls. `find_data` refuses an unknown read filter name and a filter value of the wrong type, because a model, unlike argparse, can send any name. The MCP SDK puts `Error executing tool <name>:` before a `ToolError`, so the server returns the error result itself, with the CLI text. For a tool call, the setting `BIODBCORE_MAX_BYTES` (default 2 GB) is a ceiling: `max_bytes` can only lower the limit, and the refusal says that only the user can raise it. A model must not raise its own limit; a person who types `--max_bytes` can. Alternative: background jobs with a status call. Rejected for version 1: more state, and resume already covers a lost call.
+`fetch_data` blocks until the files are done and sends progress notifications. A client timeout leaves a `.part` file, and the next call resumes it when the source gives an MD5. The download runs in a worker thread. After each 64 kB chunk it checks whether the client cancelled the call, and stops there, so the `.part` file stays. Progress goes out at most every 0.5 s, summed over the files of one call, so it only rises. The server holds one HTTP client for all calls, so the rate limit per host also holds for parallel calls. `find_data` refuses an unknown read filter name and a filter value of the wrong type, because a model, unlike argparse, can send any name. The MCP SDK puts `Error executing tool <name>:` before a `ToolError`, so the server returns the error result itself, with the CLI text. For a tool call, the setting `BIODBCORE_MAX_BYTES` (default 2 GB) is a ceiling: `max_bytes` can only lower the limit, and the refusal says that only the user can raise it. A model must not raise its own limit; a person who types `--max_bytes` can. Alternative: background jobs with a status call. Rejected for version 1: more state, and resume already covers a lost call.
 
 ### D8. Plugin seam: Python entry points
 
@@ -347,7 +347,7 @@ MCP tool descriptions (model input):
 | Tool | Description |
 |---|---|
 | `find_data` | Find biological data files (genome, reads, variants, protein, structure) for an organism or an accession. Returns items with source, size, format and checksum. Downloads nothing. |
-| `fetch_data` | Download the files of one item from find_data into the data folder. Resumes partial files and checks checksums. Refuses files above max_bytes. Returns paths, not file content. |
+| `fetch_data` | Download the files of one item from find_data into the data folder. Resumes partial files that have an MD5 from the source, and checks checksums. Refuses files above max_bytes. Returns paths, not file content. |
 | `blast_local` | Run local BLAST+ for one sequence against a FASTA file in the data folder. Returns the top hits. For a known accession or a downloaded file, fetch the file first and pass its path as query. Use sequence only for letters that the user gave. Never write a sequence from memory. |
 | `list_sources` | List the data sources and tools that are installed, with the kinds each one serves. |
 

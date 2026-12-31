@@ -9,7 +9,7 @@ FIND_DESCRIPTION = (
 )
 FETCH_DESCRIPTION = (
     "Download the files of one item from find_data into the data folder. "
-    "Resumes partial files and checks checksums. Refuses files above max_bytes. Returns paths, not file content."
+    "Resumes partial files that have an MD5 from the source, and checks checksums. Refuses files above max_bytes. Returns paths, not file content."
 )
 BLAST_DESCRIPTION = blast.BlastLocal.description
 SOURCES_DESCRIPTION = "List the data sources and tools that are installed, with the kinds each one serves."

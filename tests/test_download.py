@@ -17,6 +17,7 @@ from biodbcore.model import RemoteFile
 
 BODY = os.urandom(200_000)
 MD5 = hashlib.md5(BODY).hexdigest()
+SOME_MD5 = "0" * 32
 
 
 def client():
@@ -225,7 +226,7 @@ def test_empty_gzip_file_fails_the_check(server, tmp_path):
         download(client(), remote(url, name="x.gz", size=None, md5=None, fmt="gz"), tmp_path / "x.gz")
 
 
-def test_gzip_encoded_file_is_kept_as_sent_and_resumes(server, tmp_path):
+def test_gzip_encoded_file_is_kept_as_sent_and_starts_again_without_md5(server, tmp_path):
     body = gzip.compress(os.urandom(150_000), compresslevel=0)
     url = server.add("/model.cif", body, headers={"Content-Encoding": "gzip"}, drops=1, drop_after=70_000)
     file = RemoteFile(url=url, name="model.cif.gz", bytes=None, md5=None, format="cif.gz", encoding="gzip")
@@ -234,7 +235,7 @@ def test_gzip_encoded_file_is_kept_as_sent_and_resumes(server, tmp_path):
     assert result.check == "gzip"
     requests = server.data_requests("/model.cif")
     assert [r["headers"].get("Accept-Encoding") for r in requests] == ["gzip", "gzip"]
-    assert requests[1]["headers"]["Range"] == "bytes=70000-"
+    assert requests[1]["headers"].get("Range") is None
 
 
 def test_other_files_ask_for_identity_encoding(server, tmp_path):
@@ -249,7 +250,7 @@ def test_resume_that_ends_before_the_announced_total_keeps_the_part(server, tmp_
     final = tmp_path / "model.cif.gz"
     part_path(final).write_bytes(first)
     server.add("/short", handler=lambda q: (206, second, {"Content-Range": f"bytes {len(first)}-{total - 1}/{total}"}))
-    file = RemoteFile(url=f"{server.url}/short", name="model.cif.gz", bytes=None, md5=None, format="cif.gz")
+    file = RemoteFile(url=f"{server.url}/short", name="model.cif.gz", bytes=None, md5=SOME_MD5, format="cif.gz")
     with pytest.raises(FetchError) as error:
         download(client(), file, final)
     assert str(error.value) == (
@@ -262,7 +263,7 @@ def test_part_above_the_limit_is_refused_before_a_request(server, tmp_path):
     final = tmp_path / "model.cif.gz"
     part_path(final).write_bytes(gzip.compress(b"a" * 10))
     server.add("/big", b"")
-    file = RemoteFile(url=f"{server.url}/big", name="model.cif.gz", bytes=None, md5=None, format="cif.gz")
+    file = RemoteFile(url=f"{server.url}/big", name="model.cif.gz", bytes=None, md5=SOME_MD5, format="cif.gz")
     with pytest.raises(SizeLimitError, match="model.cif.gz passed the size limit of 10 bytes during download"):
         download(client(), file, final, max_bytes=10)
     assert server.requests == [] and not part_path(final).exists()
@@ -286,7 +287,7 @@ def test_resume_after_a_drop_keeps_the_total_of_the_first_answer(server, tmp_pat
     ]
     server.add("/f", handler=lambda q, headers: answers.pop(0))
     final = tmp_path / "x.cif.gz"
-    file = RemoteFile(url=f"{server.url}/f", name="x.cif.gz", bytes=None, md5=None, format="cif.gz")
+    file = RemoteFile(url=f"{server.url}/f", name="x.cif.gz", bytes=None, md5=SOME_MD5, format="cif.gz")
     with pytest.raises(FetchError) as error:
         download(client(), file, final)
     assert str(error.value) == (
@@ -303,7 +304,7 @@ def test_resume_that_announces_another_total_starts_again(server, tmp_path):
     ]
     server.add("/f", handler=lambda q, headers: answers.pop(0))
     final = tmp_path / "x.cif.gz"
-    file = RemoteFile(url=f"{server.url}/f", name="x.cif.gz", bytes=None, md5=None, format="cif.gz")
+    file = RemoteFile(url=f"{server.url}/f", name="x.cif.gz", bytes=None, md5=hashlib.md5(body).hexdigest(), format="cif.gz")
     assert download(client(), file, final).path.read_bytes() == body
     assert [r["headers"].get("Range") for r in server.data_requests("/f")] == [None, "bytes=5000-", None]
 
@@ -340,3 +341,21 @@ def test_a_404_page_in_html_gives_the_404(server, tmp_path):
     with pytest.raises(FetchError) as error:
         download(client(), file, tmp_path / "x.cif.gz")
     assert str(error.value) == f"{server.url}/gone answered HTTP 404."
+
+
+def test_part_from_an_earlier_call_without_source_md5_is_not_resumed(server, tmp_path):
+    old = gzip.compress(b"old")
+    new = gzip.compress(b"new") + gzip.compress(b"tail")
+    server.add("/f", new, ranges=True)
+    final = tmp_path / "x.cif.gz"
+    part_path(final).write_bytes(old)
+    file = RemoteFile(url=f"{server.url}/f", name="x.cif.gz", bytes=None, md5=None, format="cif.gz")
+    assert download(client(), file, final).path.read_bytes() == new
+    assert [r["headers"].get("Range") for r in server.data_requests("/f")] == [None]
+
+
+def test_retry_without_source_md5_starts_again_and_does_not_join_two_answers(server, tmp_path):
+    url = server.add("/f", BODY, drops=1, drop_after=70_000, ranges=True)
+    result = download(client(), remote(url, md5=None), tmp_path / "data.bin")
+    assert (result.check, result.path.read_bytes()) == ("size", BODY)
+    assert [r["headers"].get("Range") for r in server.data_requests("/f")] == [None, None]

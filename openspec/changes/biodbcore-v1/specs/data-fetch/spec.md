@@ -40,11 +40,15 @@ Fetch SHALL write to `<file>.part` and rename it to the final name only after th
 - **THEN** no file exists at the final path and the `.part` file holds the bytes received
 
 ### Requirement: Resume a partial file
-Fetch SHALL continue a `.part` file with an HTTP range request, and SHALL start again from byte 0 when the source does not answer with HTTP 206.
+Fetch SHALL continue a `.part` file with an HTTP range request only when the source gives an MD5 for the file, and SHALL start again from byte 0 when the source does not answer with HTTP 206. Without an MD5 from the source, fetch SHALL start the file again from byte 0 on each try and on each new call, because nothing proves that the bytes of the `.part` file come from the same revision.
 
 #### Scenario: Resume after kill
 - **WHEN** a fetch is killed and the same fetch runs again
 - **THEN** the download continues from the size of the `.part` file and the final MD5 matches the source
+
+#### Scenario: No MD5 from the source
+- **WHEN** a `.part` file of a file without an MD5 from the source is left from an earlier call, or a connection drops during the download
+- **THEN** fetch asks for the whole file again without a range, and never joins bytes of two answers
 
 #### Scenario: Source without resume
 - **WHEN** the source answers a range request with HTTP 200
