@@ -427,3 +427,111 @@ def test_cli_limit_may_be_above_the_setting(server, tmp_path, monkeypatch):
     source = Stub("g", Kind.GENOME, [item("g", "X1", files=[RemoteFile(url, "x.fa.gz", len(BODY), MD5, "fa.gz")])])
     monkeypatch.setenv("BIODBCORE_MAX_BYTES", "5kB")
     assert core.fetch("g:X1", outdir=tmp_path, max_bytes="20kB", client=CLIENT, sources=[source]).files[0].status == "downloaded"
+
+
+@pytest.mark.parametrize(
+    "item",
+    ["ncbi-genomes:../../taxonomy/taxon/4932#", 'ena-reads:SRR1" OR run_accession="DRR2', "uniprot:P00330 OR reviewed:true", "alphafold:P00330/../x"],
+)
+def test_fetch_refuses_an_accession_the_source_does_not_accept_before_any_request(server, tmp_path, item):
+    from biodbcore import registry
+
+    with pytest.raises(UsageError, match="is not an accession of"):
+        core.fetch(item, outdir=tmp_path, client=CLIENT, sources=registry.sources())
+    assert server.requests == []
+
+
+@pytest.mark.parametrize("source_name", ["alphafold", "ena-reads", "ena-variants", "ncbi-genomes", "rcsb", "uniprot"])
+def test_each_source_refuses_an_accession_it_does_not_accept(server, source_name):
+    from biodbcore import registry
+    from biodbcore.model import Query
+
+    source = registry.sources()[source_name]
+    with pytest.raises(UsageError, match="is not an accession of"):
+        source.find(Query(kind=source.kind, accession="X/../Y"), CLIENT, 1)
+    assert server.requests == []
+
+
+class Broken(Stub):
+    def __init__(self, error):
+        super().__init__("broken", Kind.GENOME)
+        self.raised = error
+
+    def find(self, query, client, limit):
+        raise self.raised
+
+
+@pytest.mark.parametrize("error", [KeyError("tax_id"), IndexError("list"), TypeError("x"), ValueError("x"), AttributeError("x"), OverflowError("x")])
+def test_an_unreadable_answer_is_a_source_error_that_names_the_source(error):
+    with pytest.raises(SourceError, match=r"^broken failed: broken gave an answer that BioDbCoRe cannot read"):
+        find(Broken(error), kind="genome", organism="Escherichia coli")
+    with pytest.raises(SourceError, match=r"^broken gave an answer that BioDbCoRe cannot read"):
+        core.resolve_item("broken:X1", [Broken(error)], CLIENT)
+
+
+@pytest.mark.parametrize("value", [True, False, -5])
+def test_parse_size_refuses_booleans_and_negative_numbers(value):
+    with pytest.raises(UsageError, match="Invalid size"):
+        core.parse_size(value)
+
+
+@pytest.mark.parametrize("max_results", [True, 0, 1.5])
+def test_max_results_must_be_a_whole_number(max_results):
+    with pytest.raises(UsageError, match="max_results"):
+        find(Stub("g", Kind.GENOME), kind="genome", organism="Escherichia coli", max_results=max_results)
+
+
+@pytest.mark.parametrize("taxonomy_id", [True, 0, -3])
+def test_taxonomy_id_must_be_a_positive_whole_number(taxonomy_id):
+    with pytest.raises(UsageError, match="taxonomy id"):
+        find(Stub("g", Kind.GENOME), kind="genome", taxonomy_id=taxonomy_id)
+
+
+@pytest.mark.parametrize("name", ["..", ".", "../x.fa", "a/b.fa", "a\\b.fa", ".hidden", "a\nb", "", "x" * 201])
+def test_a_file_name_that_is_not_a_safe_single_name_is_a_source_error(tmp_path, name):
+    source = Stub("g", Kind.GENOME, [item("g", "X1", files=[RemoteFile("http://127.0.0.1:9/x", name, 10, MD5, "fa.gz")])])
+    with pytest.raises(SourceError, match="which is not a safe file name"):
+        core.fetch("g:X1", outdir=tmp_path, client=CLIENT, sources=[source])
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_an_accession_the_source_does_not_accept_in_its_answer_is_a_source_error():
+    source = Stub("g", Kind.GENOME, [item("g", "..")], prefix="")
+    with pytest.raises(SourceError, match="which is not one of its accessions"):
+        find(source, kind="genome", organism="Escherichia coli")
+
+
+@pytest.mark.parametrize("size", [-1, True, "10"])
+def test_a_size_that_is_not_a_number_of_bytes_is_a_source_error(size):
+    source = Stub("g", Kind.GENOME, [item("g", "X1", files=[RemoteFile("http://127.0.0.1:9/x", "x.fa.gz", size, MD5, "fa.gz")])])
+    with pytest.raises(SourceError, match="which is not a number of bytes"):
+        find(source, kind="genome", organism="Escherichia coli")
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["http://ftp.ncbi.nlm.nih.gov/x.fa.gz", "https://example.org/x.fa.gz", "https://ncbi.nlm.nih.gov.example.org/x", "file:///etc/passwd", "https://user@ftp.ncbi.nlm.nih.gov/x"],
+)
+def test_an_address_outside_the_hosts_of_the_source_is_a_source_error(url):
+    source = Stub("g", Kind.GENOME, [item("g", "X1", files=[RemoteFile(url, "x.fa.gz", 10, MD5, "fa.gz")])])
+    source.hosts = ("ncbi.nlm.nih.gov",)
+    with pytest.raises(SourceError, match="which is not an https address of g"):
+        find(source, kind="genome", organism="Escherichia coli")
+
+
+def test_an_https_address_of_the_source_is_kept():
+    source = Stub("g", Kind.GENOME, [item("g", "X1", files=[RemoteFile("https://ftp.ncbi.nlm.nih.gov/x.fa.gz", "x.fa.gz", 10, MD5, "fa.gz")])])
+    source.hosts = ("ncbi.nlm.nih.gov",)
+    assert [i.accession for i in find(source, kind="genome", organism="Escherichia coli").items] == ["X1"]
+
+
+def test_a_link_the_user_made_inside_the_data_folder_stays_allowed(server, tmp_path):
+    url = server.add("/x", BODY)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "genome").symlink_to(elsewhere)
+    source = Stub("g", Kind.GENOME, [item("g", "X1", files=[RemoteFile(url, "X1.fa.gz", len(BODY), MD5, "fa.gz")])])
+    core.fetch("g:X1", outdir=data, client=CLIENT, sources=[source])
+    assert (elsewhere / "X1" / "X1.fa.gz").read_bytes() == BODY

@@ -16,6 +16,11 @@ def matches(pattern, accession):
     return re.fullmatch(pattern, accession) is not None
 
 
+def refuse_unless_accepted(source, accession):
+    if accession is not None and not source.accepts(accession):
+        raise UsageError(f"{accession!r} is not an accession of {source.name}.")
+
+
 def route(accession, sources):
     for source in sources:
         if source.accepts(accession):

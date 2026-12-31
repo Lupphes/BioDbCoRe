@@ -1,5 +1,6 @@
-from ..accessions import VARIANTS, matches
+from ..accessions import VARIANTS, matches, refuse_unless_accepted
 from ..errors import SourceError
+from ..http import hosts_for
 from ..model import Item, Kind, SourceAnswer
 from .ena import PORTAL, count, remote_files, search, search_counted
 
@@ -24,11 +25,13 @@ class EnaVariants:
 
     def __init__(self, portal=PORTAL):
         self.portal = portal
+        self.hosts = hosts_for(["ebi.ac.uk"], portal)
 
     def accepts(self, accession):
         return matches(VARIANTS, accession)
 
     def find(self, query, client, limit):
+        refuse_unless_accepted(self, query.accession)
         if query.accession and query.accession.startswith("ERZ"):
             text = f'analysis_accession="{query.accession}"'
         elif query.accession:

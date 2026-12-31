@@ -1,8 +1,8 @@
 from urllib.parse import urlsplit
 
-from ..accessions import ALPHAFOLD, PROTEIN, STRUCTURE_BY_ORGANISM, matches
+from ..accessions import ALPHAFOLD, PROTEIN, STRUCTURE_BY_ORGANISM, matches, refuse_unless_accepted
 from ..errors import SourceError, UsageError
-from ..http import json_body
+from ..http import hosts_for, json_body
 from ..model import Item, Kind, RemoteFile, SourceAnswer
 
 API = "https://alphafold.ebi.ac.uk/api"
@@ -14,11 +14,13 @@ class Alphafold:
 
     def __init__(self, api=API):
         self.api = api
+        self.hosts = hosts_for(["ebi.ac.uk"], api)
 
     def accepts(self, accession):
         return matches(PROTEIN, accession) or matches(ALPHAFOLD, accession)
 
     def find(self, query, client, limit):
+        refuse_unless_accepted(self, query.accession)
         if not query.accession:
             raise UsageError(STRUCTURE_BY_ORGANISM)
         response = client.get(f"{self.api}/prediction/{query.accession}")

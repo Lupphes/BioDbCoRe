@@ -10,7 +10,7 @@ from . import registry
 from .accessions import route
 from .download import format_bytes
 from .errors import SizeLimitError, SourceError, UsageError
-from .http import Client
+from .http import Client, address_allowed
 from .model import Kind, Query
 from .organism import AmbiguousOrganism, Resolver
 from .store import FileOutcome, fetch_file, present_record
@@ -27,6 +27,9 @@ READ_FILTERS = {
     "genome_size_ungapped": ((int,), "a whole number"),
 }
 UNITS = {"": 1, "B": 1, "KB": 10**3, "MB": 10**6, "GB": 10**9, "TB": 10**12}
+UNREADABLE = (KeyError, IndexError, TypeError, ValueError, AttributeError, OverflowError)
+MAX_NAME = 200
+MAX_ADDRESS = 2000
 
 
 @dataclass
@@ -83,8 +86,10 @@ def find(
     available = _sources(sources)
     if sum(value is not None for value in (organism, taxonomy_id, accession)) != 1:
         raise UsageError("Give one of organism, taxonomy id or accession.")
-    if max_results < 1:
-        raise UsageError("max_results must be 1 or more.")
+    if isinstance(max_results, bool) or not isinstance(max_results, int) or max_results < 1:
+        raise UsageError("max_results must be a whole number of 1 or more.")
+    if taxonomy_id is not None and (isinstance(taxonomy_id, bool) or not isinstance(taxonomy_id, int) or taxonomy_id < 1):
+        raise UsageError(f"The taxonomy id must be a whole number of 1 or more, not {taxonomy_id!r}.")
     if filters and (accession is not None or str(kind) != Kind.READS):
         raise UsageError(f"Read filters apply only to reads found by organism or taxonomy id: {', '.join(sorted(filters))}.")
     _check_read_filters(filters or {})
@@ -100,11 +105,13 @@ def find(
         found = (resolver or Resolver()).resolve(client, organism=organism, taxonomy_id=taxonomy_id)
     except AmbiguousOrganism as error:
         return FindResult(str(kind), candidates=error.candidates, message=str(error))
+    except UNREADABLE as error:
+        raise SourceError(f"NCBI Datasets gave a taxonomy answer that BioDbCoRe cannot read ({type(error).__name__}).") from None
     result = FindResult(str(kind), organism=found, searched=[s.name for s in serving])
     query = Query(kind=kind, organism=found, filters=dict(filters or {}))
     for source in serving:
         try:
-            answer = source.find(query, client, max_results)
+            answer = _ask(source, query, client, max_results)
         except SourceError as error:
             result.warnings.append(f"{source.name} failed: {error}")
             continue
@@ -145,7 +152,7 @@ def _find_accession(accession, kind, available, client, max_results):
     result = FindResult(kinds.pop() if len(kinds) == 1 else None, accession=accession, searched=[s.name for s in asked])
     for source in asked:
         try:
-            answer = source.find(Query(kind=source.kind, accession=accession), client, max_results)
+            answer = _ask(source, Query(kind=source.kind, accession=accession), client, max_results)
         except SourceError as error:
             result.warnings.append(f"{source.name} failed: {error}")
             continue
@@ -171,6 +178,10 @@ def fetch(item, outdir=None, max_bytes=None, *, subfolder=None, fixed_limit=Fals
     if not found.files:
         raise SourceError(f"{found.source} gives no files for {found.accession}.")
     target = folder / str(found.kind) / found.accession
+    for remote in found.files:
+        final = Path(os.path.normpath(target / remote.name))
+        if final.parent != Path(os.path.normpath(target)) or not final.is_relative_to(os.path.normpath(folder)):
+            raise SourceError(f"{found.source} gave the file name {_shown(remote.name)}, which is a path outside the data folder.")
     present = {f.name: present_record(f, target / f.name) for f in found.files}
     pending = [f for f in found.files if present[f.name] is None]
     known = sum(f.bytes for f in pending if f.bytes is not None)
@@ -240,11 +251,51 @@ def resolve_item(item, available, client):
     if source_name not in by_name:
         raise UsageError(f"Unknown source: {source_name}. Installed: {', '.join(sorted(by_name))}.")
     source = by_name[source_name]
-    answer = source.find(Query(kind=source.kind, accession=accession), client, 1)
+    if not source.accepts(accession):
+        raise UsageError(f"Invalid item: {item}. {accession!r} is not an accession of {source_name}.")
+    answer = _ask(source, Query(kind=source.kind, accession=accession), client, 1)
     for candidate in answer.items:
         if candidate.accession == accession:
             return candidate
-    raise UsageError(f"Unknown item: {item}.")
+    raise UsageError(f"Unknown item: {item}." + "".join(f" {note}" for note in answer.notes))
+
+
+def _ask(source, query, client, limit):
+    try:
+        answer = source.find(query, client, limit)
+    except UNREADABLE as error:
+        raise SourceError(f"{source.name} gave an answer that BioDbCoRe cannot read ({type(error).__name__}).") from None
+    for found in answer.items:
+        _check_item(source, found)
+    return answer
+
+
+def _check_item(source, found):
+    if not (isinstance(found.accession, str) and safe_name(found.accession) and source.accepts(found.accession)):
+        raise SourceError(f"{source.name} gave the accession {_shown(found.accession)}, which is not one of its accessions.")
+    hosts = getattr(source, "hosts", None)
+    for remote in found.files:
+        if not safe_name(remote.name):
+            raise SourceError(f"{source.name} gave the file name {_shown(remote.name)} for {found.accession}, which is not a safe file name.")
+        if not isinstance(remote.url, str) or len(remote.url) > MAX_ADDRESS or (hosts is not None and not address_allowed(remote.url, hosts)):
+            raise SourceError(f"{source.name} gave the address {_shown(remote.url)} for {found.accession}, which is not an https address of {source.name}.")
+        if remote.bytes is not None and (isinstance(remote.bytes, bool) or not isinstance(remote.bytes, int) or remote.bytes < 0):
+            raise SourceError(f"{source.name} gave the size {_shown(remote.bytes)} for {remote.name}, which is not a number of bytes.")
+
+
+def safe_name(name):
+    return (
+        isinstance(name, str)
+        and 0 < len(name) <= MAX_NAME
+        and name not in (".", "..")
+        and not name.startswith(".")
+        and not any(c in "/\\" or ord(c) < 32 or ord(c) == 127 for c in name)
+    )
+
+
+def _shown(value):
+    text = repr(value)
+    return text if len(text) <= 80 else text[:77] + "..."
 
 
 def list_sources(sources=None):
@@ -252,7 +303,11 @@ def list_sources(sources=None):
 
 
 def parse_size(value):
+    if isinstance(value, bool):
+        raise UsageError(f"Invalid size: {value}. Use bytes or a unit, for example 500MB or 2GB.")
     if isinstance(value, int):
+        if value < 0:
+            raise UsageError(f"Invalid size: {value}. A size is 0 or more.")
         return value
     match = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*([kKmMgGtT]?[bB]?)\s*", str(value))
     if not match or match.group(2).upper() not in UNITS:

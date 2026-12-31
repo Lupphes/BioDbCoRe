@@ -3,8 +3,9 @@ import logging
 import math
 from importlib.resources import files
 
-from ..accessions import RUN, matches
+from ..accessions import RUN, matches, refuse_unless_accepted
 from ..errors import SourceError, UsageError
+from ..http import hosts_for
 from ..model import Item, Kind, SourceAnswer
 from .ena import PORTAL, count, remote_files, search, search_counted
 
@@ -49,11 +50,13 @@ class EnaReads:
 
     def __init__(self, portal=PORTAL):
         self.portal = portal
+        self.hosts = hosts_for(["ebi.ac.uk"], portal)
 
     def accepts(self, accession):
         return matches(RUN, accession)
 
     def find(self, query, client, limit):
+        refuse_unless_accepted(self, query.accession)
         if query.accession:
             found = search(client, self.portal, "read_run", f'run_accession="{query.accession}"', FIELDS)
             return SourceAnswer([self._item(row) for row in found], len(found))

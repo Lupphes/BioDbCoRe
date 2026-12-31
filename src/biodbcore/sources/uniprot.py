@@ -1,8 +1,8 @@
 from urllib.parse import quote
 
-from ..accessions import PROTEIN, REVIEWED, matches
+from ..accessions import PROTEIN, REVIEWED, matches, refuse_unless_accepted
 from ..errors import SourceError
-from ..http import json_body
+from ..http import hosts_for, json_body
 from ..model import Item, Kind, RemoteFile, SourceAnswer
 
 REST = "https://rest.uniprot.org/uniprotkb"
@@ -15,11 +15,13 @@ class Uniprot:
 
     def __init__(self, rest=REST):
         self.rest = rest
+        self.hosts = hosts_for(["uniprot.org"], rest)
 
     def accepts(self, accession):
         return matches(PROTEIN, accession) or matches(REVIEWED, accession)
 
     def find(self, query, client, limit):
+        refuse_unless_accepted(self, query.accession)
         if query.accession and matches(REVIEWED, query.accession):
             taxonomy_id = int(query.accession.removeprefix("reviewed-"))
             return self._reviewed(client, taxonomy_id, f"taxonomy id {taxonomy_id}")

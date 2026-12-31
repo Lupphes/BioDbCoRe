@@ -1,6 +1,6 @@
-from ..accessions import GENOME, matches
+from ..accessions import GENOME, matches, refuse_unless_accepted
 from ..errors import SourceError
-from ..http import json_body
+from ..http import NCBI_DOMAIN, hosts_for, json_body
 from ..model import Item, Kind, RemoteFile, SourceAnswer
 from ..organism import DATASETS
 
@@ -18,11 +18,13 @@ class NcbiGenomes:
 
     def __init__(self, api=DATASETS):
         self.api = api
+        self.hosts = hosts_for([NCBI_DOMAIN], api)
 
     def accepts(self, accession):
         return matches(GENOME, accession)
 
     def find(self, query, client, limit):
+        refuse_unless_accepted(self, query.accession)
         if query.accession:
             reports, _ = self._reports(client, f"genome/accession/{query.accession}/dataset_report", {})
             items = [self._item(client, r, _is_reference(r)) for r in reports[:1]]
@@ -98,7 +100,8 @@ class NcbiGenomes:
         response = client.get(folder + "md5checksums.txt")
         if response.status_code != 200:
             return None
-        for line in response.text.splitlines():
+        response.encoding = "utf-8"
+        for line in response.text.split("\n"):
             digest, _, path = line.strip().partition("  ")
             if path.removeprefix("./") == name:
                 return digest

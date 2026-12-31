@@ -1,8 +1,8 @@
 import json
 
-from ..accessions import PDB, PROTEIN, STRUCTURE_BY_ORGANISM, matches
+from ..accessions import PDB, PROTEIN, STRUCTURE_BY_ORGANISM, matches, refuse_unless_accepted
 from ..errors import SourceError, UsageError
-from ..http import json_body
+from ..http import hosts_for, json_body
 from ..model import Item, Kind, RemoteFile, SourceAnswer
 
 SEARCH = "https://search.rcsb.org/rcsbsearch/v2/query"
@@ -22,11 +22,13 @@ class Rcsb:
 
     def __init__(self, search=SEARCH, data=DATA, files=FILES):
         self.search, self.data, self.files = search, data, files
+        self.hosts = hosts_for(["rcsb.org"], search, data, files)
 
     def accepts(self, accession):
         return matches(PDB, accession) or matches(PROTEIN, accession)
 
     def find(self, query, client, limit):
+        refuse_unless_accepted(self, query.accession)
         if not query.accession:
             raise UsageError(STRUCTURE_BY_ORGANISM)
         if matches(PDB, query.accession):
