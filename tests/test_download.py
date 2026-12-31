@@ -332,3 +332,11 @@ def test_complete_part_is_kept_when_the_416_answer_is_an_html_page(server, tmp_p
     server.add("/f", handler=lambda q, headers: (416, b"<html>Range not satisfiable</html>", {"Content-Type": "text/html"}))
     result = download(client(), remote(f"{server.url}/f"), final)
     assert (result.check, final.read_bytes()) == ("md5", BODY)
+
+
+def test_a_404_page_in_html_gives_the_404(server, tmp_path):
+    server.add("/gone", handler=lambda q, headers: (404, b"<html>Not found</html>", {"Content-Type": "text/html"}))
+    file = RemoteFile(url=f"{server.url}/gone", name="x.cif.gz", bytes=None, md5=None, format="cif.gz")
+    with pytest.raises(FetchError) as error:
+        download(client(), file, tmp_path / "x.cif.gz")
+    assert str(error.value) == f"{server.url}/gone answered HTTP 404."

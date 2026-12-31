@@ -96,9 +96,11 @@ def _transfer(client, remote, part, max_bytes, progress, known):
             if remote.bytes == offset:
                 return digest.hexdigest(), offset
             return _start_again(client, remote, part, max_bytes, progress, known)
+        if response.status_code != 200 and not (response.status_code == 206 and offset):
+            raise FetchError(f"{remote.url} answered HTTP {response.status_code}.")
         if response.headers.get("Content-Type", "").lower().startswith("text/html"):
             raise FetchError(f"{remote.url} answered with an HTML page, not the file {remote.name}.")
-        if response.status_code == 206 and offset:
+        if response.status_code == 206:
             if not response.headers.get("Content-Range", "").startswith(f"bytes {offset}-"):
                 return _start_again(client, remote, part, max_bytes, progress, known)
             mode = "ab"
@@ -106,12 +108,10 @@ def _transfer(client, remote, part, max_bytes, progress, known):
             total = int(announced) if announced.isdigit() else known.get("total")
             if known.get("total", total) != total:
                 return _start_again(client, remote, part, max_bytes, progress, known)
-        elif response.status_code == 200:
+        else:
             mode, offset, digest = "wb", 0, hashlib.md5()
             length = response.headers.get("Content-Length", "")
             total = int(length) if length.isdigit() else None
-        else:
-            raise FetchError(f"{remote.url} answered HTTP {response.status_code}.")
         if total is not None:
             known["total"] = total
         size = offset
