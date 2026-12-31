@@ -25,6 +25,7 @@ DNA_LETTERS = set("ACGTUN")
 PROGRAMS = {("prot", "prot"): "blastp", ("nucl", "nucl"): "blastn", ("prot", "nucl"): "tblastn", ("nucl", "prot"): "blastx"}
 COLUMNS = "sseqid pident length mismatch gapopen qstart qend sstart send evalue bitscore stitle"
 TITLE_LIMIT = 200
+SHORT_DNA = 50
 
 log = logging.getLogger(__name__)
 
@@ -197,20 +198,27 @@ def _make_database(fasta, dbtype, out):
         raise BlastError(f"makeblastdb failed for {fasta.name} (exit {code}): {_last_line(text)}")
 
 
+def _task(program, letters):
+    if program != "blastn":
+        return []
+    return ["-task", "blastn-short" if len(letters) < SHORT_DNA else "blastn"]
+
+
 def _run_search(program, db, letters, max_hits, evalue, dbtype):
     with tempfile.NamedTemporaryFile("w", suffix=".fa") as query:
         query.write(f">query\n{letters}\n")
         query.flush()
         command = [
-            program, "-db", str(db), "-query", query.name, "-evalue", repr(evalue),
-            "-max_target_seqs", str(max_hits), "-max_hsps", "1", "-outfmt", f"6 {COLUMNS}",
+            program, *_task(program, letters), "-db", str(db), "-query", query.name, "-evalue", repr(evalue),
+            "-max_target_seqs", str(max_hits), "-max_hsps", str(max_hits), "-outfmt", f"6 {COLUMNS}",
         ]
         done = subprocess.run(command, capture_output=True, text=True)
     if done.returncode != 0:
         raise BlastError(f"{program} failed (exit {done.returncode}): {_last_line(done.stderr)}")
+    rows = [row.split("\t") for row in done.stdout.splitlines()]
+    rows.sort(key=lambda cells: (-float(cells[10]), float(cells[9])))
     hits = []
-    for row in done.stdout.splitlines()[:max_hits]:
-        cells = row.split("\t")
+    for cells in rows[:max_hits]:
         start, end = int(cells[7]), int(cells[8])
         strand = None if dbtype == "prot" else ("plus" if start <= end else "minus")
         hits.append(

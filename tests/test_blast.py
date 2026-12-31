@@ -234,3 +234,40 @@ def test_tool_is_listed():
     assert "blast-local" in registry.tools()
     assert shutil.which("blastp") and shutil.which("makeblastdb")
     assert os.environ.get("PATH")
+
+
+def write_gzip(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(gzip.compress(text.encode()))
+    return path
+
+
+def test_short_dna_query_finds_its_place(genome):
+    result = blast.search(GENOME["chrB"][4000:4024], genome)
+    first = result.hits[0]
+    assert (first.subject, first.identity, first.subject_start, first.subject_end) == ("chrB", 100.0, 4001, 4024)
+
+
+def test_related_dna_finds_its_place(genome):
+    rng = random.Random(3)
+    letters = list(GENOME["chrB"][3000:3600])
+    for index in rng.sample(range(600), 120):
+        letters[index] = rng.choice([base for base in "ACGT" if base != letters[index]])
+    first = blast.search("".join(letters), genome).hits[0]
+    assert (first.subject, first.strand) == ("chrB", "plus")
+    assert abs(first.subject_start - 3001) < 30 and first.identity < 90
+
+
+def test_each_copy_on_one_sequence_is_a_hit(tmp_path):
+    rng = random.Random(11)
+    chromosome = [rng.choice("ACGT") for _ in range(30_000)]
+    copy = [rng.choice("ACGT") for _ in range(900)]
+    for start in (5000, 15000, 25000):
+        chromosome[start : start + 900] = copy
+    genome = write_gzip(tmp_path / "one.fna.gz", ">chr1 one chromosome\n" + "".join(chromosome) + "\n")
+    hits = blast.search("".join(copy), genome).hits
+    assert sorted((h.subject, h.subject_start, h.subject_end, h.identity) for h in hits) == [
+        ("chr1", 5001, 5900, 100.0),
+        ("chr1", 15001, 15900, 100.0),
+        ("chr1", 25001, 25900, 100.0),
+    ]
