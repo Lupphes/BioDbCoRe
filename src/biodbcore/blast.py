@@ -238,17 +238,27 @@ def _ensure_database(fasta, folder, dbtype, time_limit=None):
         return False
     if found is None and folder.exists():
         raise BlastError(f"{folder.name} was not made by BioDbCoRe. Move it away, and the next search builds the database.")
+    if found is not None and not _only_ours(folder):
+        raise BlastError(f"{folder.name} holds files that BioDbCoRe did not make. Move them away, and the next search builds the database again.")
     log.info("Building the BLAST database of %s.", fasta.name)
     building = Path(tempfile.mkdtemp(prefix=folder.name + ".building-", dir=fasta.parent))
     try:
         (building / BUILDING_MARK).touch()
         _make_database(fasta, dbtype, building / "db", time_limit)
         (building / "stamp.json").write_text(json.dumps(stamp))
+        (building / BUILDING_MARK).unlink()
         shutil.rmtree(folder, ignore_errors=True)
         os.replace(building, folder)
     finally:
         shutil.rmtree(building, ignore_errors=True)
     return True
+
+
+def _only_ours(folder):
+    return all(
+        entry.is_file(follow_symlinks=False) and (entry.name == "stamp.json" or entry.name.startswith("db."))
+        for entry in os.scandir(folder)
+    )
 
 
 def _own_stamp(folder):

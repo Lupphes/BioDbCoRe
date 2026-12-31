@@ -79,7 +79,7 @@ A search without a hit below the e-value limit SHALL return zero hits and no err
 - **THEN** the answer has zero hits and the CLI exits 0
 
 ### Requirement: Database reuse
-The BLAST tool SHALL reuse a database when the FASTA file has the same size and modification time, and SHALL build it again otherwise.
+The BLAST tool SHALL reuse a database when the FASTA file has the same size and modification time, and SHALL build it again otherwise. It SHALL read the sequence type of the FASTA file inside the database lock, together with the stamp. A finished database SHALL hold only the stamp and the `db.*` files of BLAST+; the building mark SHALL be removed before the database moves into place. Before a rebuild removes `<file>.blastdb`, the tool SHALL refuse when that folder holds anything else.
 
 #### Scenario: Second search
 - **WHEN** the user runs two searches against the same unchanged FASTA file
@@ -96,6 +96,10 @@ The BLAST tool SHALL reuse a database when the FASTA file has the same size and 
 #### Scenario: Folder that BioDbCoRe did not make
 - **WHEN** `<file>.blastdb` exists without a stamp file, or is a link
 - **THEN** the search fails with a message to move or remove it, and the folder is not changed
+
+#### Scenario: Other files in the database folder
+- **WHEN** `<file>.blastdb` holds a file that BioDbCoRe did not make and the FASTA file changed
+- **THEN** the search fails with "holds files that BioDbCoRe did not make", and the folder is not changed
 
 #### Scenario: Two searches at once
 - **WHEN** two searches against the same new FASTA file start at the same time

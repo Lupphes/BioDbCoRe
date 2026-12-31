@@ -516,3 +516,26 @@ def test_the_type_is_read_inside_the_lock(proteins, genome, monkeypatch):
     monkeypatch.setattr(blast, "FileLock", Swapped)
     result = blast.search(PROTEINS["sp|Q00001|RAND1_TEST"], proteins)
     assert (result.program, [h.subject for h in result.hits]) == ("tblastn", ["chrA"])
+
+
+def test_finished_database_has_no_building_mark_and_a_copy_of_it_is_kept(proteins):
+    query = PROTEINS["sp|P00330|ADH1_YEAST"]
+    blast.search(query, proteins)
+    folder = proteins.with_name("proteins.fasta.gz.blastdb")
+    assert not (folder / blast.BUILDING_MARK).exists()
+    copy = proteins.with_name("proteins.fasta.gz.blastdb.building-20261231")
+    shutil.copytree(folder, copy)
+    assert blast.search(query, proteins).built is False
+    assert copy.is_dir()
+
+
+def test_a_rebuild_keeps_a_database_folder_with_files_that_are_not_ours(proteins):
+    query = PROTEINS["sp|P00330|ADH1_YEAST"]
+    blast.search(query, proteins)
+    folder = proteins.with_name("proteins.fasta.gz.blastdb")
+    (folder / "x.vcf").write_text("keep")
+    proteins.write_bytes(gzip.compress(f">sp|Q99999|NEW_TEST New protein\n{query}\n".encode()))
+    with pytest.raises(BioDbCoReError) as error:
+        blast.search(query, proteins)
+    assert str(error.value) == "proteins.fasta.gz.blastdb holds files that BioDbCoRe did not make. Move them away, and the next search builds the database again."
+    assert (folder / "x.vcf").read_text() == "keep"
