@@ -10,7 +10,7 @@ Biological database Connector & Retriever. BioDbCoRe finds and downloads public 
 | `protein` | `uniprot` (UniProt REST) | The FASTA sequence of a protein, or all reviewed proteins of an organism as one FASTA file |
 | `structure` | `alphafold` (AlphaFold database), `rcsb` (RCSB PDB) | Predicted and experimental structures as mmCIF |
 
-Each downloaded file is checked against its MD5 checksum, and a download that stops continues where it stopped. UniProt, AlphaFold and RCSB give no checksum: there the file is checked as gzip, and the record keeps its MD5 for later checks.
+Each downloaded file is checked against its MD5 checksum, and a download that stops continues where it stopped. UniProt, AlphaFold and RCSB give no checksum: there the file is checked as gzip, a download that stops starts again on the next fetch, and the record keeps its MD5 for later checks.
 
 ## Install
 
