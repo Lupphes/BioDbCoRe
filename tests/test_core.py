@@ -640,6 +640,10 @@ class Answers(Stub):
         (SourceAnswer([], -1), "bad gave the total -1, which is not a count."),
         (SourceAnswer([], 0, None), "bad gave notes that are not a list of texts."),
         (SourceAnswer([], 0, [1]), "bad gave notes that are not a list of texts."),
+        (SourceAnswer([], 3, [], "3"), "bad gave the checked count '3' for a total of 3, which is not a count from 0 to the total."),
+        (SourceAnswer([], 3, [], -5), "bad gave the checked count -5 for a total of 3, which is not a count from 0 to the total."),
+        (SourceAnswer([], 3, [], 4), "bad gave the checked count 4 for a total of 3, which is not a count from 0 to the total."),
+        (SourceAnswer([], 3, [], False), "bad gave the checked count False for a total of 3, which is not a count from 0 to the total."),
     ],
 )
 def test_a_wrong_total_or_wrong_notes_give_a_warning_and_the_other_sources_answer(answer, message):

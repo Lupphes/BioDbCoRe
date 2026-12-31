@@ -278,6 +278,9 @@ def _ask(source, query, client, limit):
             raise SourceError(f"{source.name} gave the total {_shown(answer.total)}, which is not a count.")
         if not isinstance(answer.notes, list) or not all(isinstance(note, str) for note in answer.notes):
             raise SourceError(f"{source.name} gave notes that are not a list of texts.")
+        checked = answer.checked
+        if checked is not None and (isinstance(checked, bool) or not isinstance(checked, int) or not 0 <= checked <= answer.total):
+            raise SourceError(f"{source.name} gave the checked count {_shown(checked)} for a total of {answer.total}, which is not a count from 0 to the total.")
         for found in answer.items:
             _check_item(source, found)
     except UNREADABLE as error:
