@@ -497,3 +497,22 @@ def test_rows_are_split_only_at_line_feeds(proteins, monkeypatch):
     monkeypatch.setattr(blast.subprocess, "run", lambda *args, **kwargs: answer)
     hits = blast.search(PROTEINS["sp|P00330|ADH1_YEAST"], proteins).hits
     assert [hit.title for hit in hits] == ["s1 title with \u0085 inside"]
+
+
+def test_the_type_is_read_inside_the_lock(proteins, genome, monkeypatch):
+    real = blast.FileLock
+
+    class Swapped:
+        def __init__(self, *arguments, **options):
+            self.lock = real(*arguments, **options)
+
+        def __enter__(self):
+            proteins.write_bytes(genome.read_bytes())
+            return self.lock.__enter__()
+
+        def __exit__(self, *details):
+            return self.lock.__exit__(*details)
+
+    monkeypatch.setattr(blast, "FileLock", Swapped)
+    result = blast.search(PROTEINS["sp|Q00001|RAND1_TEST"], proteins)
+    assert (result.program, [h.subject for h in result.hits]) == ("tblastn", ["chrA"])

@@ -100,6 +100,10 @@ def search(query, database, max_hits=DEFAULT_MAX_HITS, evalue=DEFAULT_EVALUE, ti
         if folder.is_symlink():
             raise BlastError(f"{folder.name} is a link. Remove it, and the next search builds the database again.")
         with FileLock(str(folder) + ".lock", timeout=LOCK_SECONDS):
+            dbtype = _database_type(fasta)
+            program = PROGRAMS[(_sequence_type(letters), dbtype)]
+            if shutil.which(program) is None:
+                raise UsageError(INSTALL)
             built = _ensure_database(fasta, folder, dbtype, time_limit)
             hits = _run_search(program, folder / "db", letters, max_hits, evalue, dbtype, time_limit)
     except Timeout:
