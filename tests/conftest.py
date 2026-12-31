@@ -89,9 +89,9 @@ class LocalServer:
                     status, body, headers = (answer + ({},))[:3] if isinstance(answer, tuple) else (200, answer, {})
                     body = body.encode() if isinstance(body, str) else body
                     self.send_response(status)
+                    headers = {"Content-Length": str(len(body))} | headers
                     for key, value in headers.items():
                         self.send_header(key, value)
-                    self.send_header("Content-Length", str(len(body)))
                     self.end_headers()
                     self.wfile.write(body)
                     return

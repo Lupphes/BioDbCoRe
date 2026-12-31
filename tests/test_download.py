@@ -276,3 +276,59 @@ def test_html_page_is_not_saved_as_the_file(server, tmp_path):
         download(client(), file, tmp_path / "model.cif.gz")
     assert str(error.value) == f"{url} answered with an HTML page, not the file model.cif.gz."
     assert [p.name for p in tmp_path.iterdir()] == ["model.cif.gz.lock"]
+
+
+def test_resume_after_a_drop_keeps_the_total_of_the_first_answer(server, tmp_path):
+    body = gzip.compress(os.urandom(20_000), compresslevel=0)
+    answers = [
+        (200, body[:5000], {"Content-Length": str(len(body))}),
+        (206, body[5000:6000], {"Content-Range": "bytes 5000-5999/*"}),
+    ]
+    server.add("/f", handler=lambda q, headers: answers.pop(0))
+    final = tmp_path / "x.cif.gz"
+    file = RemoteFile(url=f"{server.url}/f", name="x.cif.gz", bytes=None, md5=None, format="cif.gz")
+    with pytest.raises(FetchError) as error:
+        download(client(), file, final)
+    assert str(error.value) == (
+        f"x.cif.gz ended at 6000 of {len(body)} bytes. The partial file stays, and the next fetch resumes it."
+    )
+
+
+def test_resume_that_announces_another_total_starts_again(server, tmp_path):
+    body = gzip.compress(os.urandom(20_000), compresslevel=0)
+    answers = [
+        (200, body[:5000], {"Content-Length": str(len(body))}),
+        (206, body[5000:], {"Content-Range": f"bytes 5000-{len(body) - 1}/{len(body) + 7}"}),
+        (200, body),
+    ]
+    server.add("/f", handler=lambda q, headers: answers.pop(0))
+    final = tmp_path / "x.cif.gz"
+    file = RemoteFile(url=f"{server.url}/f", name="x.cif.gz", bytes=None, md5=None, format="cif.gz")
+    assert download(client(), file, final).path.read_bytes() == body
+    assert [r["headers"].get("Range") for r in server.data_requests("/f")] == [None, "bytes=5000-", None]
+
+
+@pytest.mark.parametrize("content_type", ["Text/HTML; charset=utf-8", "TEXT/html"])
+def test_html_page_is_found_in_any_letter_case(server, tmp_path, content_type):
+    url = server.add("/page", b"<html>Service unavailable</html>", headers={"Content-Type": content_type})
+    file = RemoteFile(url=url, name="x.cif.gz", bytes=None, md5=None, format="cif.gz")
+    with pytest.raises(FetchError, match="answered with an HTML page, not the file x.cif.gz"):
+        download(client(), file, tmp_path / "x.cif.gz")
+
+
+@pytest.mark.parametrize("page", [b"<!DOCTYPE html><html>Busy</html>", b"\n  <HTML><body>Busy</body></HTML>"])
+def test_gzip_html_page_without_html_type_fails_the_check(server, tmp_path, page):
+    url = server.add("/page", gzip.compress(page), headers={"Content-Type": "application/gzip"})
+    file = RemoteFile(url=url, name="x.cif.gz", bytes=None, md5=None, format="cif.gz")
+    with pytest.raises(FetchError) as error:
+        download(client(), file, tmp_path / "x.cif.gz")
+    assert str(error.value) == "x.cif.gz is an HTML page, not the file. The partial file is deleted."
+    assert not part_path(tmp_path / "x.cif.gz").exists()
+
+
+def test_complete_part_is_kept_when_the_416_answer_is_an_html_page(server, tmp_path):
+    final = tmp_path / "data.bin"
+    part_path(final).write_bytes(BODY)
+    server.add("/f", handler=lambda q, headers: (416, b"<html>Range not satisfiable</html>", {"Content-Type": "text/html"}))
+    result = download(client(), remote(f"{server.url}/f"), final)
+    assert (result.check, final.read_bytes()) == ("md5", BODY)

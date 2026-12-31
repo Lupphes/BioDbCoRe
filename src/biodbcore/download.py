@@ -15,6 +15,7 @@ from .http import RETRIES
 
 CHUNK_SIZE = 1 << 16
 GZIP_MAGIC = b"\x1f\x8b"
+HTML_PEEK = 512
 
 
 @dataclass(frozen=True)
@@ -61,9 +62,10 @@ def download_held(client, remote, final, max_bytes=None, progress=None):
 
 
 def _transfer_with_resume(client, remote, part, max_bytes, progress):
+    known = {}
     for attempt in range(RETRIES + 1):
         try:
-            return _transfer(client, remote, part, max_bytes, progress)
+            return _transfer(client, remote, part, max_bytes, progress, known)
         except requests.RequestException as error:
             failure = type(error).__name__
             if attempt < RETRIES:
@@ -76,7 +78,7 @@ def _transfer_with_resume(client, remote, part, max_bytes, progress):
     )
 
 
-def _transfer(client, remote, part, max_bytes, progress):
+def _transfer(client, remote, part, max_bytes, progress, known):
     digest = hashlib.md5()
     offset = part.stat().st_size if part.exists() else 0
     if remote.bytes is None and max_bytes is not None and offset > max_bytes:
@@ -90,23 +92,28 @@ def _transfer(client, remote, part, max_bytes, progress):
     except SourceError as error:
         raise FetchError(str(error)) from None
     with response:
-        if response.headers.get("Content-Type", "").startswith("text/html"):
-            raise FetchError(f"{remote.url} answered with an HTML page, not the file {remote.name}.")
-        total = None
         if response.status_code == 416 and offset:
             if remote.bytes == offset:
                 return digest.hexdigest(), offset
-            return _start_again(client, remote, part, max_bytes, progress)
+            return _start_again(client, remote, part, max_bytes, progress, known)
+        if response.headers.get("Content-Type", "").lower().startswith("text/html"):
+            raise FetchError(f"{remote.url} answered with an HTML page, not the file {remote.name}.")
         if response.status_code == 206 and offset:
             if not response.headers.get("Content-Range", "").startswith(f"bytes {offset}-"):
-                return _start_again(client, remote, part, max_bytes, progress)
+                return _start_again(client, remote, part, max_bytes, progress, known)
             mode = "ab"
             announced = response.headers["Content-Range"].rpartition("/")[2]
-            total = int(announced) if announced.isdigit() else None
+            total = int(announced) if announced.isdigit() else known.get("total")
+            if known.get("total", total) != total:
+                return _start_again(client, remote, part, max_bytes, progress, known)
         elif response.status_code == 200:
             mode, offset, digest = "wb", 0, hashlib.md5()
+            length = response.headers.get("Content-Length", "")
+            total = int(length) if length.isdigit() else None
         else:
             raise FetchError(f"{remote.url} answered HTTP {response.status_code}.")
+        if total is not None:
+            known["total"] = total
         size = offset
         with open(part, mode) as out:
             for chunk in _chunks_as_sent(response):
@@ -150,9 +157,10 @@ def _chunks_as_sent(response):
         raise requests.exceptions.SSLError(error) from error
 
 
-def _start_again(client, remote, part, max_bytes, progress):
+def _start_again(client, remote, part, max_bytes, progress, known):
     part.unlink()
-    return _transfer(client, remote, part, max_bytes, progress)
+    known.clear()
+    return _transfer(client, remote, part, max_bytes, progress, known)
 
 
 def verify(remote, path, size, digest):
@@ -172,8 +180,18 @@ def verify(remote, path, size, digest):
         if not gzip_is_valid(path):
             _discard(path)
             raise FetchError(f"{remote.name} is not a valid gzip file. The partial file is deleted.")
+        _refuse_html(remote, path, gzip.open)
         return "gzip"
+    _refuse_html(remote, path, open)
     return "size" if remote.bytes is not None else "none"
+
+
+def _refuse_html(remote, path, opener):
+    with opener(path, "rb") as stream:
+        start = stream.read(HTML_PEEK).lstrip().lower()
+    if start.startswith((b"<!doctype html", b"<html")):
+        _discard(path)
+        raise FetchError(f"{remote.name} is an HTML page, not the file. The partial file is deleted.")
 
 
 def gzip_is_valid(path):
