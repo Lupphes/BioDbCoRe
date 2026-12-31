@@ -339,3 +339,33 @@ def test_database_folder_without_a_stamp_is_not_replaced(proteins):
         blast.search(PROTEINS["sp|P00330|ADH1_YEAST"], proteins)
     assert str(error.value) == "proteins.fasta.gz.blastdb was not made by BioDbCoRe. Move it away, and the next search builds the database."
     assert (folder / "notes.txt").read_text() == "keep"
+
+
+def test_spaces_inside_database_lines_do_not_change_the_type(tmp_path):
+    fasta = tmp_path / "spaced.fna"
+    fasta.write_text(">chrB spaced\n" + "\n".join(" ".join(GENOME["chrB"][i : i + 60][j : j + 4] for j in range(0, 60, 4)) for i in range(0, 10_000, 60)) + "\n")
+    assert blast.search(GENOME["chrB"][3000:3600], fasta).program == "blastn"
+
+
+def test_broken_compressed_block_is_a_clear_error(tmp_path):
+    whole = gzip.compress((DATA / "proteins.fasta").read_bytes())
+    broken = tmp_path / "block.fasta.gz"
+    broken.write_bytes(whole[:10] + bytes([whole[10] ^ 0xFF]) + whole[11:])
+    with pytest.raises(BioDbCoReError, match=r"^Cannot read block\.fasta\.gz: "):
+        blast.search("MSIPETQKGV", broken)
+
+
+def test_long_subject_id_is_cut(tmp_path):
+    fasta = tmp_path / "long.fasta"
+    fasta.write_text(f">{'x' * 501} title\n{PROTEINS['sp|P00330|ADH1_YEAST']}\n")
+    hit = blast.search(PROTEINS["sp|P00330|ADH1_YEAST"], fasta).hits[0]
+    assert (len(hit.subject), len(hit.title)) == (200, 200)
+
+
+def test_huge_evalue_and_long_file_name_are_refused(proteins, tmp_path):
+    with pytest.raises(UsageError) as error:
+        blast.search("MSIPETQKGV", proteins, evalue=10**400)
+    assert str(error.value) == "evalue must be a number above 0, for example 1e-5."
+    with pytest.raises(UsageError) as error:
+        blast.search("MSIPETQKGV", tmp_path / ("x" * 300))
+    assert str(error.value) == f"No such FASTA file: {'x' * 300}."

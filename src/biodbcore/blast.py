@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import zlib
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -119,9 +120,16 @@ def _max_hits(value):
 
 
 def _evalue(value):
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
-        raise UsageError("evalue must be a number above 0, for example 1e-5.")
-    return float(value)
+    refused = UsageError("evalue must be a number above 0, for example 1e-5.")
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise refused
+    try:
+        value = float(value)
+    except OverflowError:
+        raise refused from None
+    if not math.isfinite(value) or value <= 0:
+        raise refused
+    return value
 
 
 def _sequence_type(letters):
@@ -140,7 +148,11 @@ def _unreadable(fasta, error):
 
 
 def _database_type(fasta):
-    if not fasta.is_file():
+    try:
+        found = fasta.is_file()
+    except OSError:
+        found = False
+    if not found:
         raise UsageError(f"No such FASTA file: {fasta.name}.")
     sample, first = [], None
     try:
@@ -149,10 +161,10 @@ def _database_type(fasta):
                 if first is None and line.strip():
                     first = line
                 if not line.startswith(b">"):
-                    sample.append(line.strip().upper().decode("ascii", errors="replace"))
+                    sample.append(b"".join(line.split()).upper().decode("ascii", errors="replace"))
                 if sum(map(len, sample)) >= TYPE_SAMPLE:
                     break
-    except (OSError, EOFError) as error:
+    except (OSError, EOFError, zlib.error) as error:
         raise _unreadable(fasta, error) from None
     if first is None or not first.startswith(b">"):
         raise UsageError(f"{fasta.name} is not a FASTA file.")
@@ -211,7 +223,7 @@ def _make_database(fasta, dbtype, out):
             process.stdin.close()
         except BrokenPipeError:
             pass
-        except (OSError, EOFError) as error:
+        except (OSError, EOFError, zlib.error) as error:
             process.kill()
             process.wait()
             raise _unreadable(fasta, error) from None
@@ -247,7 +259,7 @@ def _run_search(program, db, letters, max_hits, evalue, dbtype):
         strand = None if dbtype == "prot" else ("plus" if start <= end else "minus")
         hits.append(
             Hit(
-                subject=cells[0],
+                subject=cells[0][:TITLE_LIMIT],
                 title=cells[11][:TITLE_LIMIT],
                 identity=float(cells[1]),
                 length=int(cells[2]),

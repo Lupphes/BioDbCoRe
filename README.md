@@ -185,7 +185,7 @@ Give the query as a FASTA file with one sequence (`--query`), or as letters (`--
 | protein | DNA | `tblastn` |
 | DNA | protein | `blastx` |
 
-A sequence is DNA when at least 90 % of its letters are `A`, `C`, `G`, `T`, `U` or `N`. A DNA query under 50 bases uses `blastn-short`. A hit is one aligned region, so a sequence in the database can give more than one hit, for example a gene with two copies on one chromosome. For a DNA database, `STRAND` tells whether the hit is on the plus or the minus strand. `--max_hits` (1 to 100, default 10) and `--evalue` (default `1e-5`) limit the hits. `--json` gives the result as JSON. No hit is an answer, not an error:
+A sequence is DNA when at least 90 % of its letters are `A`, `C`, `G`, `T`, `U` or `N`. A DNA query under 50 bases against DNA uses the `blastn-short` task. A hit is one aligned region, so a sequence in the database can give more than one hit, for example a gene with two copies on one chromosome. For a DNA database, `STRAND` tells whether the hit is on the plus or the minus strand. `--max_hits` (1 to 100, default 10) and `--evalue` (default `1e-5`) limit the hits. `--json` gives the result as JSON. No hit is an answer, not an error:
 
 ```console
 $ biodbcore blast --query shuffled.fa --database data/genome/GCF_000146045.2/GCF_000146045.2_R64_genomic.fna.gz
