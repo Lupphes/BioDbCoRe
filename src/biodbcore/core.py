@@ -111,6 +111,7 @@ def find(
         raise SourceError(f"NCBI Datasets gave a taxonomy answer that BioDbCoRe cannot read ({type(error).__name__}).") from error
     result = FindResult(str(kind), organism=found, searched=[s.name for s in serving])
     query = Query(kind=kind, organism=found, filters=dict(filters or {}))
+    checked = 0
     for source in serving:
         try:
             answer = _ask(source, query, client, max_results)
@@ -119,6 +120,7 @@ def find(
             continue
         result.items.extend(answer.items)
         result.total += answer.total
+        checked += answer.total if answer.checked is None else answer.checked
         result.notes.extend(answer.notes)
     if len(result.warnings) == len(serving):
         raise SourceError("\n".join(result.warnings))
@@ -127,7 +129,8 @@ def find(
     if result.total == 0:
         result.message = f"No {kind} found for {found} in {names}."
     elif not result.items:
-        result.message = f"None of the {result.total:,} {kind} found for {found} in {names} can be fetched."
+        part = f"the {result.total:,}" if checked >= result.total else f"the first {checked:,} of {result.total:,}"
+        result.message = f"None of {part} {kind} found for {found} in {names} can be fetched."
     return result
 
 

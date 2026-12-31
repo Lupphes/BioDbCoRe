@@ -48,7 +48,7 @@ Each item in an answer SHALL list its files with URL, size when the source gives
 - **THEN** the file shows 3,539 bytes, format `vcf.gz` and checksum `md5`, and no file is written
 
 ### Requirement: Nothing found is an answer
-When no source has an item, the system SHALL return zero items with a message that names the kind, the organism and the sources searched, and SHALL NOT report an error. When the total is above zero but no item can be fetched, the message SHALL say so, next to the notes of the sources.
+When no source has an item, the system SHALL return zero items with a message that names the kind, the organism and the sources searched, and SHALL NOT report an error. When the total is above zero but no item can be fetched, the message SHALL say so, next to the notes of the sources. When a source checked only part of its list, the message SHALL speak only of the checked part, for example "None of the first 1,000 of 1,001 reads found ... can be fetched."
 
 #### Scenario: No runs for an organism
 - **WHEN** the user finds `reads` for a taxon that has no ENA runs

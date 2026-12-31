@@ -101,7 +101,7 @@ class EnaReads:
         notes += self._with_files(without)[1]
         if len(items) < limit and checked < len(ranked):
             notes.append(f"Checked the first {checked:,} of {len(ranked):,} runs for FASTQ files.")
-        return SourceAnswer(items, len(ranked), notes)
+        return SourceAnswer(items, len(ranked), notes, checked)
 
     def _with_files(self, items):
         without = [item for item in items if not item.files]

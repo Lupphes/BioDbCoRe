@@ -263,7 +263,7 @@ def test_many_runs_without_files_give_one_count_and_a_bounded_number_of_requests
     _without_files(server, {row["run_accession"] for row in table})
     answer = find(server, limit=2)
     detail_queries = [q for q in queries(server, "/ena/search") if q.startswith("run_accession=")]
-    assert answer.items == [] and answer.total == 1200
+    assert answer.items == [] and answer.total == 1200 and answer.checked == 1000
     assert len(detail_queries) == 20
     assert answer.notes == [
         "1,000 runs are left out: ENA lists no FASTQ files for them.",

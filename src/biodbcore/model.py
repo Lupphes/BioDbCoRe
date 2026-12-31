@@ -71,6 +71,7 @@ class SourceAnswer:
     items: list
     total: int
     notes: list = field(default_factory=list)
+    checked: int | None = None
 
 
 class Source(Protocol):

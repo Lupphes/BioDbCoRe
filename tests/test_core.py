@@ -646,3 +646,8 @@ def test_a_wrong_total_or_wrong_notes_give_a_warning_and_the_other_sources_answe
     result = find(Answers("bad", answer), Stub("g", Kind.GENOME, [item("g", "X1")]), kind="genome", organism="Escherichia coli")
     assert [i.accession for i in result.items] == ["X1"]
     assert result.warnings == [f"bad failed: {message}"]
+
+
+def test_a_source_that_checked_only_part_of_its_list_says_so():
+    result = find(Answers("r", SourceAnswer([], 1001, [], checked=1000)), kind="genome", organism="Escherichia coli")
+    assert result.message == "None of the first 1,000 of 1,001 genome found for Escherichia coli (562) in r can be fetched."
