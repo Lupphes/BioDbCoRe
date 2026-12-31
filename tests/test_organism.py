@@ -1,7 +1,7 @@
 import pytest
 
 from biodbcore.accessions import route
-from biodbcore.errors import UsageError
+from biodbcore.errors import BioDbCoReError, UsageError
 from biodbcore.http import Client
 from biodbcore.model import Kind
 from biodbcore.organism import AmbiguousOrganism, Resolver
@@ -74,3 +74,18 @@ def test_html_instead_of_json_is_a_source_error(server):
     server.add("/datasets/taxonomy/taxon/4932", "<html>maintenance</html>")
     with pytest.raises(SourceError, match=r"^NCBI Datasets did not answer with JSON for the organism 4932\.$"):
         Resolver(api=f"{server.url}/datasets").resolve(Client(rates={"127.0.0.1": 1000.0}), taxonomy_id=4932)
+
+
+@pytest.mark.parametrize(("name", "message"), [("   ", "The organism name is empty"), ("../../genome/accession/GCF_000146045.2/links", "Use --taxonomy_id")])
+def test_an_empty_name_or_a_name_with_a_slash_is_refused_before_any_request(server, name, message):
+    res, client = resolver(server)
+    with pytest.raises(UsageError, match=message):
+        res.resolve(client, organism=name)
+    assert server.requests == []
+
+
+def test_the_whole_name_is_quoted(server):
+    res, client = resolver(server)
+    with pytest.raises(BioDbCoReError):
+        res.resolve(client, organism="Saccharomyces cerevisiae?x=1#y")
+    assert server.requests[0]["full_path"].endswith("/taxonomy/taxon/Saccharomyces%20cerevisiae%3Fx%3D1%23y")

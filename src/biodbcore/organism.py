@@ -20,7 +20,11 @@ class Resolver:
 
     def resolve(self, client, organism=None, taxonomy_id=None):
         given = str(taxonomy_id) if taxonomy_id is not None else organism.strip()
-        response = client.get(f"{self.api}/taxonomy/taxon/{quote(given)}")
+        if not given:
+            raise UsageError("The organism name is empty.")
+        if "/" in given:
+            raise UsageError(f"NCBI Datasets cannot look up a name with '/': {given}. Use --taxonomy_id.")
+        response = client.get(f"{self.api}/taxonomy/taxon/{quote(given, safe='')}")
         if response.status_code != 200:
             raise SourceError(f"NCBI Datasets answered HTTP {response.status_code} for the organism {given}.")
         try:
