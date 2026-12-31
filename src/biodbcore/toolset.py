@@ -77,8 +77,6 @@ def find_data(kind=None, organism=None, taxonomy_id=None, accession=None, filter
 def fetch_data(item, subfolder=None, max_bytes=None, progress=None, **context):
     try:
         result = core.fetch(item, core.data_folder().absolute(), max_bytes, subfolder=subfolder, fixed_limit=True, progress=progress, **context)
-    except UsageError as error:
-        raise UsageError(_clip_lines(error)) from None
     except (SourceError, FetchError) as error:
         raise type(error)(_clip_lines(error)) from None
     except OSError as error:

@@ -106,7 +106,7 @@ def find(
     except AmbiguousOrganism as error:
         return FindResult(str(kind), candidates=error.candidates, message=str(error))
     except UNREADABLE as error:
-        raise SourceError(f"NCBI Datasets gave a taxonomy answer that BioDbCoRe cannot read ({type(error).__name__}).") from None
+        raise SourceError(f"NCBI Datasets gave a taxonomy answer that BioDbCoRe cannot read ({type(error).__name__}).") from error
     result = FindResult(str(kind), organism=found, searched=[s.name for s in serving])
     query = Query(kind=kind, organism=found, filters=dict(filters or {}))
     for source in serving:
@@ -266,7 +266,7 @@ def _ask(source, query, client, limit):
     try:
         answer = source.find(query, client, limit)
     except UNREADABLE as error:
-        raise SourceError(f"{source.name} gave an answer that BioDbCoRe cannot read ({type(error).__name__}).") from None
+        raise SourceError(f"{source.name} gave an answer that BioDbCoRe cannot read ({type(error).__name__}).") from error
     for found in answer.items:
         _check_item(source, found)
     return answer
