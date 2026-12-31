@@ -177,3 +177,11 @@ def test_html_instead_of_json_is_a_source_error(server):
     server.add("/datasets/genome/taxon/4932/dataset_report", "<html>maintenance</html>")
     with pytest.raises(SourceError, match=r"^NCBI Datasets did not answer with JSON for genome/taxon/4932/dataset_report\.$"):
         find(server, 4932)
+
+
+def test_a_positive_total_without_reports_is_a_source_error(server):
+    from biodbcore.errors import SourceError
+
+    server.add("/datasets/genome/taxon/4932/dataset_report", json.dumps({"total_count": 9}))
+    with pytest.raises(SourceError, match=r"^NCBI Datasets counts 9 assemblies for genome/taxon/4932/dataset_report but lists none\.$"):
+        find(server, 4932)

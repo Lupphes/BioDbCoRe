@@ -64,7 +64,10 @@ class NcbiGenomes:
             raise SourceError(f"NCBI Datasets answered HTTP {response.status_code} for {path}.")
         answer = json_body(response, "NCBI Datasets", path)
         reports = answer.get("reports", [])
-        return reports, max(answer.get("total_count", 0), len(reports))
+        total = max(answer.get("total_count", 0), len(reports))
+        if total and not reports:
+            raise SourceError(f"NCBI Datasets counts {total:,} assemblies for {path} but lists none.")
+        return reports, total
 
     def _item(self, client, report, reference=False):
         accession = report["accession"]
