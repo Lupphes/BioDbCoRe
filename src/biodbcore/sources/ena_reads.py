@@ -59,7 +59,8 @@ class EnaReads:
         refuse_unless_accepted(self, query.accession)
         if query.accession:
             found = search(client, self.portal, "read_run", f'run_accession="{query.accession}"', FIELDS)
-            return SourceAnswer([self._item(row) for row in found], len(found))
+            items, notes = self._with_files([self._item(row) for row in found])
+            return SourceAnswer(items, len(items), notes)
         text = self.query_text(query.organism.taxonomy_id, query.filters)
         total = count(client, self.portal, "read_run", text)
         if total > MAX_RUNS:
@@ -85,7 +86,12 @@ class EnaReads:
                 items.append(self._item(rows[accession]))
             except SourceError as error:
                 notes.append(f"{accession} is left out: {error}")
-        return SourceAnswer(items, len(ranked), notes)
+        items, without = self._with_files(items)
+        return SourceAnswer(items, len(ranked), notes + without)
+
+    def _with_files(self, items):
+        notes = [f"{item.accession} is left out: ENA lists no FASTQ files for it." for item in items if not item.files]
+        return [item for item in items if item.files], notes
 
     def query_text(self, taxonomy_id, filters):
         parts = [f"tax_tree({taxonomy_id})" if filters.get("include_subtaxa") else f"tax_eq({taxonomy_id})"]
