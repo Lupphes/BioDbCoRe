@@ -61,11 +61,15 @@ The server SHALL write data files, records and BLAST databases only below the da
 - **THEN** the call fails with "Give exactly one of query (a FASTA file below the data folder) and sequence."
 
 ### Requirement: Progress and resume for long downloads
-`fetch_data` SHALL send progress notifications, and a repeat call after a client timeout SHALL resume the `.part` file.
+`fetch_data` SHALL send progress notifications, and a repeat call after a client timeout SHALL resume the `.part` file of a file with an MD5 from the source. A file without one SHALL start again.
 
 #### Scenario: Client gives up
-- **WHEN** the client cancels a `fetch_data` call and calls it again
+- **WHEN** the client cancels a `fetch_data` call of a file with an MD5 from the source, and calls it again
 - **THEN** the second call resumes from the size of the `.part` file
+
+#### Scenario: Client gives up on a file without an MD5
+- **WHEN** the client cancels a `fetch_data` call of a file without an MD5 from the source, and calls it again
+- **THEN** the second call deletes the `.part` file and downloads the file from the first byte
 
 ### Requirement: Errors the model can read
 Expected failures (nothing found, size limit, unknown organism, checksum mismatch) SHALL return a tool error with the CLI text, with each line from a source cut to 200 characters. Only the size limit text differs: it names the setting `BIODBCORE_MAX_BYTES`, not `--max_bytes`.

@@ -132,7 +132,7 @@ The owner confirms this table.
 | `.part` file exists | Resume from its size when the source gives an MD5. Without an MD5, start again from byte 0, because nothing ties the `.part` file to the current revision. |
 | Final file exists with a matching record and MD5 | Skipped, no request. |
 | Final file exists with a matching record, but its MD5 changed | Downloaded again, and counted against the size limit. |
-| Final file exists without a record (crash between rename and record) | Checked against the source MD5 or size. Match: record written. Mismatch or no way to check: downloaded again. |
+| Final file exists without a record (crash between rename and record) | Checked against the source MD5. Match: record written. Mismatch or no MD5 from the source: downloaded again. |
 | Total size above the limit (default 2 GB) | `fetch` refuses before the first byte and shows the size and the flag, exit 2. |
 | Size unknown before download | Download stops when it passes the limit, exit 1. |
 | Two fetches of the same file at once | The second fails at once with "already downloading", exit 1. |
@@ -246,7 +246,7 @@ ENA is the limit of this search, not the ranking. Measured for taxonomy id 4932:
 
 ### D5. One downloader
 
-`requests` with a stream, a `Range` header for an existing `.part`, timeouts of 10 s to connect and 60 s to read. It sends the `Accept-Encoding` that the file states (`identity` by default, `gzip` for AlphaFold) and saves the bytes as sent, so a resume starts at the exact size of the `.part` file. It checks size and MD5, runs a gzip test when no MD5 exists, then renames. A resumed range must end at the total that the first answer of the same fetch gave (`Content-Length` or `Content-Range`); a range with another total starts the file again. An answer with the type `text/html`, in any letter case, and a file without MD5 whose first bytes, after gzip, are an HTML page, are refused. `filelock` gives a lock that the operating system releases after a crash. The prototype proved resume after `kill -9` and checksum refusal.
+`requests` with a stream, a `Range` header for an existing `.part` of a file with an MD5 from the source (without one, the `.part` file is deleted and the download starts again), timeouts of 10 s to connect and 60 s to read. It sends the `Accept-Encoding` that the file states (`identity` by default, `gzip` for AlphaFold) and saves the bytes as sent, so a resume starts at the exact size of the `.part` file. It checks size and MD5, runs a gzip test when no MD5 exists, then renames. A resumed range must end at the total that the first answer of the same fetch gave (`Content-Length` or `Content-Range`); a range with another total starts the file again. An answer with the type `text/html`, in any letter case, and a file without MD5 whose first bytes, after gzip, are an HTML page, are refused. `filelock` gives a lock that the operating system releases after a crash. The prototype proved resume after `kill -9` and checksum refusal.
 
 Rate limit per host, in requests per second: NCBI 3 (8 with `NCBI_API_KEY`), ENA 10, RCSB 2, all other hosts 2. Each is below the published limit, or low where none was found.
 

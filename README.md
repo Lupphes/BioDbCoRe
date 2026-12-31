@@ -138,7 +138,7 @@ Beside each file, BioDbCoRe writes:
 
 - `<file>.biodbcore.json`: the source record. It gives the item, the source, the URL, the size, the expected and actual MD5, the check, whether the source gave a checksum (`md5 from source` or `none from source`), the time of the download (UTC), the BioDbCoRe version and the query.
 - `<file>.lock`: prevents two processes from downloading the same file at the same time. It stays after the download. You can delete it when no `fetch` runs.
-- `<file>.part`: only while a download runs or after it stopped. The next `fetch` continues it.
+- `<file>.part`: only while a download runs or after it stopped. The next `fetch` continues it when the source gives an MD5, and starts the file again when not.
 
 ### The size limit
 

@@ -37,7 +37,7 @@ All checks run in Docker with only the repository mounted, through `script/test`
 ## 3. Milestone 3: proteins and structures (release 0.4.0)
 
 - [x] 3.1 Add the `uniprot` source: FASTA by accession, and the reviewed proteins of an organism as one FASTA item with the count. Verify: unit tests with saved answers. Live: P00330 has 348 residues.
-- [x] 3.2 Add the `alphafold` source by UniProt accession, with gzip transfer for resume and no source checksum. Verify: unit tests with saved answers. Live: AF-P00330-F1 downloads with the `biodbcore/<version>` client name.
+- [x] 3.2 Add the `alphafold` source by UniProt accession, with gzip transfer and no source checksum. Verify: unit tests with saved answers. Live: AF-P00330-F1 downloads with the `biodbcore/<version>` client name.
 - [x] 3.3 Add the `rcsb` source: entries for a UniProt accession and files by PDB id as `.cif.gz`. Verify: unit tests with saved answers. Live: P00330 lists 4W6Z, and `4W6Z.cif.gz` passes the gzip test.
 - [x] 3.4 Add the kinds `protein` and `structure` to `find`, `fetch`, `find_data`, `fetch_data` and the ToolUniverse tools, and to the README. Verify: CLI, in-memory MCP and ToolUniverse tests for each kind, and the README commands run as written.
 
