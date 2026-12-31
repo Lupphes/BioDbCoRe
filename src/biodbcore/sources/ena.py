@@ -27,7 +27,13 @@ def search(client, portal, result, query, fields, limit=0):
     header = lines[0].split("\t")
     if not set(fields) <= set(header):
         raise SourceError(f"ENA did not answer with a table of {', '.join(fields)} for the query {query}.")
-    return [dict(zip(header, line.split("\t"))) for line in lines[1:] if line]
+    rows = []
+    for line in lines[1:]:
+        cells = line.split("\t")
+        if len(cells) != len(header):
+            raise SourceError(f"ENA gave a row of {len(cells)} cells for {len(header)} fields for the query {query}: {cells[0][:80]!r}.")
+        rows.append(dict(zip(header, cells)))
+    return rows
 
 
 def _lines(response):

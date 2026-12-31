@@ -67,3 +67,19 @@ def test_a_table_without_the_asked_fields_is_a_source_error(server):
 
 def test_a_path_without_a_folder_gives_its_own_name():
     assert [f.name for f in remote_files({"u": "no_slash_here", "b": "10", "m": "aa"}, "u", "b", "m")] == ["no_slash_here"]
+
+
+@pytest.mark.parametrize("row", ["ERZ1\tftp.sra.ebi.ac.uk/vol1/x.vcf", "ERZ1\tftp.sra.ebi.ac.uk/vol1/x.vcf\t3\tmd5\textra"])
+def test_a_row_with_another_number_of_cells_than_the_header_is_a_source_error(server, row):
+    server.add("/ena/search", f"analysis_accession\tsubmitted_ftp\tsubmitted_bytes\tsubmitted_md5\n{row}\n")
+    fields = ["analysis_accession", "submitted_ftp", "submitted_bytes", "submitted_md5"]
+    with pytest.raises(SourceError, match=r"^ENA gave a row of \d cells for 4 fields for the query q: 'ERZ1'\.$"):
+        search(Client(rates={"127.0.0.1": 1000.0}), f"{server.url}/ena", "analysis", "q", fields)
+
+
+def test_a_row_with_empty_last_cells_keeps_its_width_and_has_no_md5(server):
+    server.add("/ena/search", "run_accession\tfastq_ftp\tfastq_bytes\tfastq_md5\nSRR1\tftp.sra.ebi.ac.uk/vol1/x.fastq.gz\t\t\n")
+    fields = ["run_accession", "fastq_ftp", "fastq_bytes", "fastq_md5"]
+    (row,) = search(Client(rates={"127.0.0.1": 1000.0}), f"{server.url}/ena", "read_run", "q", fields)
+    (file,) = remote_files(row, "fastq_ftp", "fastq_bytes", "fastq_md5")
+    assert (file.bytes, file.md5) == (None, None)
