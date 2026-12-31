@@ -308,6 +308,12 @@ def protein_server(server):
     )
 
 
+def test_find_data_refuses_more_than_100_results(server):
+    result = call(local_server(server), "find_data", {"accession": "ERZ999999", "max_results": 101})
+    assert (result.is_error, text_of(result)) == (True, "max_results must be at most 100.")
+    assert server.requests == []
+
+
 def test_find_data_for_protein_and_structure(server):
     serve_proteins(server)
     tools = protein_server(server)

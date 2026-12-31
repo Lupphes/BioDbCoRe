@@ -24,7 +24,7 @@ ARGUMENTS = {
         "minimum_coverage and maximum_coverage (numbers, need genome_size_ungapped), "
         "genome_size_ungapped (whole number of bases). Other names are refused."
     ),
-    "max_results": "Most items to return, default 10",
+    "max_results": "Most items to return, 1 to 100, default 10",
     "item": "Item id from find_data, for example ncbi-genomes:GCF_000146045.2",
     "subfolder": "Folder below the data folder (BIODBCORE_DATA_DIR)",
     "sequence": (
@@ -45,9 +45,13 @@ ARGUMENTS = {
     "max_bytes": "A lower size limit, in bytes or with a unit, for example 500MB. It cannot go above the setting BIODBCORE_MAX_BYTES, default 2GB",
 }
 TEXT_LIMIT = 200
+MAX_RESULTS = 100
+UNCUT = {"url", "path"}
 
 
 def find_data(kind=None, organism=None, taxonomy_id=None, accession=None, filters=None, max_results=None, **context):
+    if isinstance(max_results, int) and not isinstance(max_results, bool) and max_results > MAX_RESULTS:
+        raise UsageError(f"max_results must be at most {MAX_RESULTS}.")
     try:
         result = core.find(
             kind=kind,
@@ -59,27 +63,23 @@ def find_data(kind=None, organism=None, taxonomy_id=None, accession=None, filter
             **context,
         )
     except SourceError as error:
-        raise SourceError("\n".join(_clip(line) for line in str(error).splitlines())) from None
+        raise SourceError(_clip_lines(error)) from None
     notes = [_clip(note) for note in result.notes]
     if result.message:
-        raise UsageError("\n".join([*(f"Warning: {_clip(warning)}" for warning in result.warnings), *notes, result.message]))
-    data = result.to_dict()
-    data["items"] = [_clip_item(item) for item in data["items"]]
-    data["warnings"] = [_clip(warning) for warning in data["warnings"]]
-    data["notes"] = notes
-    return data
+        raise UsageError("\n".join([*(f"Warning: {_clip(warning)}" for warning in result.warnings), *notes, _clip_lines(result.message)]))
+    return _clip(result.to_dict())
 
 
 def fetch_data(item, subfolder=None, max_bytes=None, progress=None, **context):
     try:
         result = core.fetch(item, core.data_folder().absolute(), max_bytes, subfolder=subfolder, fixed_limit=True, progress=progress, **context)
-    except SourceError as error:
-        raise SourceError("\n".join(_clip(line) for line in str(error).splitlines())) from None
+    except UsageError as error:
+        raise UsageError(_clip_lines(error)) from None
+    except (SourceError, FetchError) as error:
+        raise type(error)(_clip_lines(error)) from None
     except OSError as error:
         raise FetchError(write_failure(error)) from error
-    data = result.to_dict()
-    data["item"] = _clip_item(data["item"])
-    return data
+    return _clip(result.to_dict())
 
 
 def blast_local(sequence=None, database=None, max_hits=None, evalue=None, query=None):
@@ -109,12 +109,13 @@ def list_sources(sources=None):
     return {"sources": core.list_sources(sources), "tools": sorted(registry.tools())}
 
 
-def _clip_item(item):
-    item["title"] = _clip(item["title"])
-    item["label"] = _clip(item["label"])
-    item["details"] = {key: _clip(value) for key, value in item["details"].items()}
-    return item
-
-
 def _clip(value):
+    if isinstance(value, dict):
+        return {key: item if key in UNCUT else _clip(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_clip(item) for item in value]
     return value[:TEXT_LIMIT] if isinstance(value, str) else value
+
+
+def _clip_lines(text):
+    return "\n".join(_clip(line) for line in str(text).splitlines())
