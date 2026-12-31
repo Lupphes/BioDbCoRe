@@ -78,3 +78,14 @@ def test_analysis_with_bad_file_metadata_is_left_out_with_a_note(server):
     accession = broken[columns.index("analysis_accession")]
     assert [i.accession for i in answer.items] == [first.split("\t")[columns.index("analysis_accession")]]
     assert answer.notes[0].startswith(f"{accession} is left out: ENA lists ")
+
+
+def test_more_analyses_than_the_limit_are_refused_before_the_rows_are_read(server):
+    import pytest
+
+    from biodbcore.errors import UsageError
+
+    server.add("/ena/count", handler=lambda q: "count\n100001\n")
+    with pytest.raises(UsageError, match="100,001 variant analyses match. The limit is 100,000."):
+        EnaVariants(portal=f"{server.url}/ena").find(Query(kind=Kind.VARIANTS, organism=Organism(1, "root")), Client(rates={"127.0.0.1": 1000.0}), 10)
+    assert sent(server, "/ena/search") == []

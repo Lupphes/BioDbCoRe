@@ -1,9 +1,10 @@
 from ..accessions import VARIANTS, matches, refuse_unless_accepted
-from ..errors import SourceError
+from ..errors import SourceError, UsageError
 from ..http import hosts_for
 from ..model import Item, Kind, SourceAnswer
 from .ena import PORTAL, count, remote_files, search, search_counted
 
+MAX_ANALYSES = 100_000
 VARIATION = 'analysis_type="SEQUENCE_VARIATION"'
 FIELDS = (
     "analysis_accession",
@@ -41,6 +42,8 @@ class EnaVariants:
             expected = count(client, self.portal, "analysis", text)
             if expected == 0:
                 return SourceAnswer([], 0)
+            if expected > MAX_ANALYSES:
+                raise UsageError(f"{expected:,} variant analyses match. The limit is {MAX_ANALYSES:,}. Give a narrower taxon or a study accession.")
             return self._answer(search_counted(client, self.portal, "analysis", text, FIELDS, expected), limit)
         return self._answer(search(client, self.portal, "analysis", text, FIELDS), limit)
 
