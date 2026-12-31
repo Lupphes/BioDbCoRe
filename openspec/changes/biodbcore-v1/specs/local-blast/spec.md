@@ -42,7 +42,7 @@ The BLAST tool SHALL build a BLAST database from a FASTA file, choose the progra
 - **THEN** the program is `blastx` and the first hit is the protein of that region
 
 ### Requirement: Bounded query and result
-The BLAST tool SHALL accept one query sequence of at most 100,000 letters, with sequence letters only, and SHALL return at most `max_hits` hits (1 to 100, default 10) with titles cut to 200 characters. The arguments SHALL go to BLAST+ as separate arguments, never through a shell.
+The BLAST tool SHALL accept one query sequence of at most 100,000 letters, with sequence letters only, as letters or as a FASTA file (plain or gzip, at most 1 MB), and SHALL return at most `max_hits` hits (1 to 100, default 10) with titles cut to 200 characters. The arguments SHALL go to BLAST+ as separate arguments, never through a shell.
 
 #### Scenario: Long query
 - **WHEN** the query has 100,001 letters

@@ -148,6 +148,8 @@ The owner confirms this table.
 | BLAST path with a space | BLAST+ gets a link without spaces in a new temporary folder. |
 | MCP call with a path outside the data folder | Refused. |
 | MCP call with a sequence over 100,000 letters | Refused. |
+| MCP call with both `query` and `sequence`, or with neither | Refused: "Give exactly one of query (a FASTA file below the data folder) and sequence." |
+| MCP call with a `query` file outside the data folder, above 1 MB, or with more than one sequence | Refused. BLAST+ does not run. |
 | ToolUniverse not installed | BioDbCoRe works. Nothing loads the plugin entry point. |
 | ToolUniverse tool call with an expected failure | `{"error": <the CLI text>}`, no exception. |
 
@@ -303,6 +305,10 @@ Decision: this package declares the entry point `biodbcore = "biodbcore.tooluniv
 
 The plan named `blastp` and `blastn` only. A protein against a genome and DNA against proteins are common questions, and BLAST+ answers them with `tblastn` and `blastx` without a new argument. Decision: the program comes from the types of the query and the database. A refusal ("protein query against a DNA database") was the other option: it is simpler, but it sends the user to BLAST+ by hand for the same answer. The type of a FASTA file comes from its first 100,000 sequence letters.
 
+### D15. A query file for the AI tools
+
+With only `sequence`, a model that knows an accession types its sequence from memory. In a Claude Code session with Haiku 5.5, P00330 came back with one wrong residue: the self-hit was 99.7 %, and every other identity moved, without a sign of the error. Decision: `blast_local` also takes `query`, a FASTA file with one sequence below the data folder, plain or gzip, with the path rules of `database`. The descriptions tell the model to fetch a known accession and pass the path, and to use `sequence` only for letters that the user gave. The result names the query (`query`: the file relative to the data folder, or `sequence`; `query_id`: the first word of the FASTA header) and `query_letters`, so a reader sees what was searched. A query file is read up to 1 MB: one sequence of 100,000 letters is about 102 kB. The CLI `--query` reads gzip with the same code.
+
 ## Mocks
 
 The wording below is a decision. CLI output, stderr lines marked `(stderr)`:
@@ -342,10 +348,10 @@ MCP tool descriptions (model input):
 |---|---|
 | `find_data` | Find biological data files (genome, reads, variants, protein, structure) for an organism or an accession. Returns items with source, size, format and checksum. Downloads nothing. |
 | `fetch_data` | Download the files of one item from find_data into the data folder. Resumes partial files and checks checksums. Refuses files above max_bytes. Returns paths, not file content. |
-| `blast_local` | Run local BLAST+ for one sequence against a FASTA file in the data folder. Returns the top hits. |
+| `blast_local` | Run local BLAST+ for one sequence against a FASTA file in the data folder. Returns the top hits. For a known accession or a downloaded file, fetch the file first and pass its path as query. Use sequence only for letters that the user gave. Never write a sequence from memory. |
 | `list_sources` | List the data sources and tools that are installed, with the kinds each one serves. |
 
-Arguments: `find_data(kind, organism, taxonomy_id, accession, filters, max_results=10)`, with one of `organism`, `taxonomy_id` or `accession`, and `kind` with `organism` or `taxonomy_id`. `fetch_data(item, subfolder, max_bytes)`. `blast_local(sequence, database, max_hits=10, evalue=1e-5)`. `list_sources()`.
+Arguments: `find_data(kind, organism, taxonomy_id, accession, filters, max_results=10)`, with one of `organism`, `taxonomy_id` or `accession`, and `kind` with `organism` or `taxonomy_id`. `fetch_data(item, subfolder, max_bytes)`. `blast_local(database, query, sequence, max_hits=10, evalue=1e-5)`, with exactly one of `query` and `sequence` (D15). `list_sources()`.
 
 Text from a source (study titles, descriptions) goes to the model as data, cut to 200 characters. On 0.3.0 the kinds in the `find_data` description are only those installed.
 

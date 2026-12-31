@@ -39,6 +39,14 @@ A tool SHALL return `{"status": "success", "data": ...}` with metadata and paths
 - **WHEN** `BioDbCoRe_blast_local` is called with the database `../etc/passwd`
 - **THEN** the result is `{"error": ...}` with "path outside the data folder" and BLAST+ does not run
 
+#### Scenario: BLAST query from a file
+- **WHEN** `BioDbCoRe_blast_local` is called with the query `protein/P00330/P00330.fasta.gz` that `BioDbCoRe_fetch_data` downloaded, against the reviewed yeast proteins
+- **THEN** the best hit is `sp|P00330|ADH1_YEAST` with 100.0 % identity, and the data names the query file and `query_id` `sp|P00330|ADH1_YEAST`
+
+#### Scenario: BLAST query file outside
+- **WHEN** `BioDbCoRe_blast_local` is called with the query `/etc/passwd`
+- **THEN** the result is `{"error": ...}` with "path outside the data folder" and BLAST+ does not run
+
 ### Requirement: Works without ToolUniverse
 The package SHALL list `tooluniverse` only in the extra `tooluniverse`, and SHALL import it only in `biodbcore.tooluniverse`.
 

@@ -45,6 +45,21 @@ The server SHALL write data files, records and BLAST databases only below the da
 - **WHEN** a client calls `blast_local` with the absolute path that `fetch_data` returned
 - **THEN** the search runs and the result names the database relative to the data folder
 
+### Requirement: BLAST query from a file
+`blast_local` SHALL take the query as exactly one of `query`, a FASTA file with one sequence below the data folder (plain or gzip, with the path rules of `database`), and `sequence`, letters that the user gave. The tool and argument descriptions SHALL tell the model to fetch a known accession and pass its path as `query`, and never to write a sequence from memory. The result SHALL name the query file relative to the data folder (or `sequence`), the first word of its FASTA header, and the number of letters.
+
+#### Scenario: Query from fetch_data
+- **WHEN** a client calls `fetch_data` for `uniprot:P00330` and then `blast_local` with the returned path as `query` and the reviewed yeast proteins as database
+- **THEN** the best hit is `sp|P00330|ADH1_YEAST` with 100.0 % identity, and the result holds `query` `protein/P00330/P00330.fasta.gz`, `query_id` `sp|P00330|ADH1_YEAST` and `query_letters` 348
+
+#### Scenario: Query file outside
+- **WHEN** a client calls `blast_local` with the query `../etc/passwd`, `/etc/passwd`, or a symbolic link to a file outside the data folder
+- **THEN** the call fails with "path outside the data folder" and BLAST+ does not run
+
+#### Scenario: Both or no query
+- **WHEN** a client calls `blast_local` with both `query` and `sequence`, or with neither
+- **THEN** the call fails with "Give exactly one of query (a FASTA file below the data folder) and sequence."
+
 ### Requirement: Progress and resume for long downloads
 `fetch_data` SHALL send progress notifications, and a repeat call after a client timeout SHALL resume the `.part` file.
 

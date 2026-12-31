@@ -167,7 +167,7 @@ gunzip -k data/protein/P00330/P00330.fasta.gz
 ```
 
 ```console
-$ biodbcore blast --query data/protein/P00330/P00330.fasta --database data/protein/reviewed-559292/reviewed-559292.fasta.gz --max_hits 3
+$ biodbcore blast --query data/protein/P00330/P00330.fasta.gz --database data/protein/reviewed-559292/reviewed-559292.fasta.gz --max_hits 3
 Building the BLAST database of reviewed-559292.fasta.gz.
 blastp: 348 letters against reviewed-559292.fasta.gz, 3 hits
 SUBJECT               IDENTITY  LENGTH  QUERY  SUBJECT_RANGE  STRAND  EVALUE
@@ -176,7 +176,7 @@ sp|P00331|ADH2_YEAST  93.1      348     1-348  1-348                  0
 sp|P07246|ADH3_YEAST  79.5      347     2-348  29-375                 0
 ```
 
-Give the query as a FASTA file with one sequence (`--query`), or as letters (`--sequence`). The query has at most 100,000 letters. BioDbCoRe chooses the program from the two sequence types:
+Give the query as a FASTA file with one sequence, plain or gzip (`--query`), or as letters (`--sequence`). The query has at most 100,000 letters. BioDbCoRe chooses the program from the two sequence types:
 
 | Query | Database | Program |
 |---|---|---|
@@ -202,7 +202,7 @@ The first search builds the BLAST database in `<file>.blastdb` beside the FASTA 
 
 - `find_data`: finds items, as `find` does. It downloads nothing.
 - `fetch_data`: downloads the files of one item into the data folder, as `fetch` does. Its `subfolder` argument must stay inside the data folder. It sends progress, and a second call resumes a download that a client cancelled.
-- `blast_local`: runs `blast` for one sequence against a FASTA file below the data folder. It refuses a path outside the data folder, also through a symbolic link. It returns at most 100 hits, with titles cut to 200 characters.
+- `blast_local`: runs `blast` for one sequence against a FASTA file below the data folder. Give the query as `query`, a FASTA file with one sequence below the data folder (for example the path that `fetch_data` gives for `uniprot:P00330`), or as `sequence`, letters that you typed. Give one of the two, not both. The descriptions tell the model to fetch a known protein and never to write a sequence from memory. It refuses a path outside the data folder, also through a symbolic link. It returns at most 100 hits, with titles cut to 200 characters, and names the query that it searched (`query`, `query_id`, `query_letters`).
 - `list_sources`: lists the installed sources and tools.
 
 The results hold items, paths, sizes and checks, never file content. A failure gives the CLI text, with each line from a source cut to 200 characters. Only the size limit text differs: it names the setting. Set the data folder with `BIODBCORE_DATA_DIR`. The size limit `BIODBCORE_MAX_BYTES` (default 2 GB) is a ceiling that the model cannot raise.
@@ -251,7 +251,8 @@ tu info BioDbCoRe_find_data
 tu run BioDbCoRe_find_data kind=genome organism="Saccharomyces cerevisiae"
 tu run BioDbCoRe_fetch_data item=ncbi-genomes:GCF_000146045.2
 tu run BioDbCoRe_fetch_data item=uniprot:reviewed-559292
-tu run BioDbCoRe_blast_local sequence=MSIPETQKGVIFYESHGKLEYKDIPVPKPKANELLINVKYSGVCHTDLHAWHGDWPLPVKLPLVGGHEGAGVVVG database=protein/reviewed-559292/reviewed-559292.fasta.gz max_hits=3
+tu run BioDbCoRe_fetch_data item=uniprot:P00330
+tu run BioDbCoRe_blast_local query=protein/P00330/P00330.fasta.gz database=protein/reviewed-559292/reviewed-559292.fasta.gz max_hits=3
 ```
 
 From Python:
