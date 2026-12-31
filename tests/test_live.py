@@ -147,7 +147,7 @@ def test_mcp_stdio_client_finds_and_fetches_the_yeast_genome(tmp_path, downloade
             return tools, found, fetched
 
     tools, found, fetched = anyio.run(go)
-    assert tools == ["fetch_data", "find_data", "list_sources"]
+    assert tools == ["blast_local", "fetch_data", "find_data", "list_sources"]
     assert not found.is_error and not fetched.is_error
     assert json.loads(found.content[0].text)["items"][0]["id"] == "ncbi-genomes:GCF_000146045.2"
     files = json.loads(fetched.content[0].text)["files"]
