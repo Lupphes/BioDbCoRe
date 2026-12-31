@@ -271,3 +271,13 @@ def test_each_copy_on_one_sequence_is_a_hit(tmp_path):
         ("chr1", 15001, 15900, 100.0),
         ("chr1", 25001, 25900, 100.0),
     ]
+
+
+def test_folder_with_a_space_works(tmp_path):
+    fasta = tmp_path / "My Data" / "my proteins.fasta"
+    fasta.parent.mkdir()
+    shutil.copy(DATA / "proteins.fasta", fasta)
+    query = PROTEINS["sp|P00330|ADH1_YEAST"]
+    assert blast.search(query, fasta).hits[0].subject == "sp|P00330|ADH1_YEAST"
+    again = blast.search(query, fasta)
+    assert (again.built, again.hits[0].subject) == (False, "sp|P00330|ADH1_YEAST")

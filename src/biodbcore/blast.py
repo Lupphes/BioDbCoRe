@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -180,10 +181,18 @@ def _build_command(fasta, dbtype, out):
     return ["makeblastdb", "-in", "-", "-dbtype", dbtype, "-out", str(out), "-title", "biodbcore"]
 
 
+@contextmanager
+def _without_spaces(folder):
+    # BLAST+ splits a database path at spaces, so it gets a link to the folder from a new temporary folder.
+    with tempfile.TemporaryDirectory(prefix="biodbcore-blast-") as home:
+        link = Path(home) / "db"
+        link.symlink_to(folder, target_is_directory=True)
+        yield link
+
+
 def _make_database(fasta, dbtype, out):
-    command = _build_command(fasta, dbtype, out)
-    with tempfile.TemporaryFile() as errors:
-        process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=errors, text=True)
+    with tempfile.TemporaryFile() as errors, _without_spaces(out.parent) as place:
+        process = subprocess.Popen(_build_command(fasta, dbtype, place / out.name), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=errors, text=True)
         try:
             with _open(fasta) as lines:
                 for line in lines:
@@ -205,11 +214,11 @@ def _task(program, letters):
 
 
 def _run_search(program, db, letters, max_hits, evalue, dbtype):
-    with tempfile.NamedTemporaryFile("w", suffix=".fa") as query:
+    with tempfile.NamedTemporaryFile("w", suffix=".fa") as query, _without_spaces(db.parent) as place:
         query.write(f">query\n{letters}\n")
         query.flush()
         command = [
-            program, *_task(program, letters), "-db", str(db), "-query", query.name, "-evalue", repr(evalue),
+            program, *_task(program, letters), "-db", str(place / db.name), "-query", query.name, "-evalue", repr(evalue),
             "-max_target_seqs", str(max_hits), "-max_hsps", str(max_hits), "-outfmt", f"6 {COLUMNS}",
         ]
         done = subprocess.run(command, capture_output=True, text=True)
