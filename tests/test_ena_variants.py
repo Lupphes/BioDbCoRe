@@ -1,3 +1,6 @@
+import pytest
+
+from biodbcore.errors import SourceError, UsageError
 from biodbcore.http import Client
 from biodbcore.model import Kind, Organism, Query
 from biodbcore.sources.ena_variants import EnaVariants
@@ -81,10 +84,6 @@ def test_analysis_with_bad_file_metadata_is_left_out_with_a_note(server):
 
 
 def test_more_analyses_than_the_limit_are_refused_before_the_rows_are_read(server):
-    import pytest
-
-    from biodbcore.errors import UsageError
-
     server.add("/ena/count", handler=lambda q: "count\n100001\n")
     with pytest.raises(UsageError, match="100,001 variant analyses match. The limit is 100,000."):
         EnaVariants(portal=f"{server.url}/ena").find(Query(kind=Kind.VARIANTS, organism=Organism(1, "root")), Client(rates={"127.0.0.1": 1000.0}), 10)
@@ -92,10 +91,6 @@ def test_more_analyses_than_the_limit_are_refused_before_the_rows_are_read(serve
 
 
 def test_an_exact_analysis_with_bad_file_metadata_is_a_source_error(server):
-    import pytest
-
-    from biodbcore.errors import SourceError
-
     header, row = saved("ena/variants-ERZ290008.tsv").strip().splitlines()
     columns = header.split("\t")
     broken = row.split("\t")
@@ -105,10 +100,6 @@ def test_an_exact_analysis_with_bad_file_metadata_is_a_source_error(server):
 
 
 def test_a_study_with_more_analyses_than_the_limit_is_refused_before_the_rows_are_read(server):
-    import pytest
-
-    from biodbcore.errors import UsageError
-
     server.add("/ena/count", handler=lambda q: "count\n100001\n")
     with pytest.raises(UsageError, match="100,001 variant analyses match. The limit is 100,000."):
         EnaVariants(portal=f"{server.url}/ena").find(Query(accession="PRJEB13488"), Client(rates={"127.0.0.1": 1000.0}), 1)

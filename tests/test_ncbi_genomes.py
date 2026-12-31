@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from biodbcore.errors import SourceError
 from biodbcore.http import Client
 from biodbcore.model import Kind, Organism, Query
 from biodbcore.sources.ncbi_genomes import NcbiGenomes
@@ -113,8 +114,6 @@ def test_taxon_without_assemblies(server):
 
 
 def test_missing_fasta_by_accession_is_a_source_error(server):
-    from biodbcore.errors import SourceError
-
     serve_ncbi(server, [573])
     folder = "/ncbi-ftp/genomes/all/GCF/000/240/185/GCF_000240185.1_ASM24018v2/"
     server.add(f"{folder}md5checksums.txt", "")
@@ -146,8 +145,6 @@ def test_total_comes_from_ncbi_beyond_the_first_page(server):
 
 
 def test_no_usable_assembly_is_a_source_error(server):
-    from biodbcore.errors import SourceError
-
     serve_ncbi(server, [573])
     server.add("/ncbi-ftp/genomes/all/GCF/000/240/185/GCF_000240185.1_ASM24018v2/md5checksums.txt", "")
     with pytest.raises(SourceError) as error:
@@ -159,8 +156,6 @@ def test_no_usable_assembly_is_a_source_error(server):
 
 
 def test_unreachable_links_service_stops_the_search(server):
-    from biodbcore.errors import SourceError
-
     serve_ncbi(server, [4931])
     for accession in [r["accession"] for r in json.loads(saved("ncbi/assemblies-4931.json"))["reports"]]:
         server.add(f"/datasets/genome/accession/{accession}/links", b"", status=503)
@@ -172,8 +167,6 @@ def test_unreachable_links_service_stops_the_search(server):
 
 
 def test_html_instead_of_json_is_a_source_error(server):
-    from biodbcore.errors import SourceError
-
     server.add("/datasets/genome/taxon/4932/dataset_report", "<html>maintenance</html>")
     with pytest.raises(SourceError, match=r"^NCBI Datasets did not answer with JSON for genome/taxon/4932/dataset_report\.$"):
         find(server, 4932)
@@ -181,8 +174,6 @@ def test_html_instead_of_json_is_a_source_error(server):
 
 @pytest.mark.parametrize("folder", ["https://example.org/other/", "{server}/ncbi-ftp/x/other/"])
 def test_a_folder_off_the_hosts_or_without_the_accession_is_a_source_error_before_a_request(server, folder):
-    from biodbcore.errors import SourceError
-
     serve_ncbi(server, [4932])
     accession = "GCF_000146045.2"
     folder = folder.replace("{server}", server.url)
@@ -196,8 +187,6 @@ def test_a_folder_off_the_hosts_or_without_the_accession_is_a_source_error_befor
 
 
 def test_a_positive_total_without_reports_is_a_source_error(server):
-    from biodbcore.errors import SourceError
-
     server.add("/datasets/genome/taxon/4932/dataset_report", json.dumps({"total_count": 9}))
     with pytest.raises(SourceError, match=r"^NCBI Datasets counts 9 assemblies for genome/taxon/4932/dataset_report but lists none\.$"):
         find(server, 4932)
