@@ -440,3 +440,14 @@ def test_blast_with_a_missing_query_file_exits_2(tmp_path, capsys):
     genome = blast_files(tmp_path)
     code = cli.main(["blast", "--query", str(tmp_path / "none.fa"), "--database", str(genome)])
     assert (code, capsys.readouterr().err) == (2, f"Cannot read {tmp_path / 'none.fa'}: No such file or directory.\n")
+
+
+def test_blast_stopped_with_ctrl_c_says_stopped(tmp_path, capsys, monkeypatch):
+    genome = blast_files(tmp_path)
+
+    def stopped(*arguments, **keywords):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli.blast, "search", stopped)
+    code = cli.main(["blast", "--sequence", "MSIPET", "--database", str(genome)])
+    assert (code, capsys.readouterr().err) == (130, "Stopped.\n")

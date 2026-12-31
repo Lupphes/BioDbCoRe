@@ -85,7 +85,7 @@ def main(argv=None, *, client=None, sources=None, resolver=None):
         print(write_failure(error), file=sys.stderr)
         return 1
     except KeyboardInterrupt:
-        print("Stopped. A partial file stays as .part and the next fetch resumes it.", file=sys.stderr)
+        print("Stopped. A partial file stays as .part and the next fetch resumes it." if args.command == "fetch" else "Stopped.", file=sys.stderr)
         return 130
 
 
