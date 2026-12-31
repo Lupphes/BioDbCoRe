@@ -119,7 +119,14 @@ def test_entry_whose_protein_is_another_is_left_out(server):
 
 @pytest.mark.parametrize(
     "url",
-    [None, 7, "ftp://alphafold.ebi.ac.uk/files/AF-P00330-F1-model_v6.cif", "https://alphafold.ebi.ac.uk/files/AF-P04637-F1-model_v6.cif"],
+    [
+        None,
+        7,
+        "ftp://alphafold.ebi.ac.uk/files/AF-P00330-F1-model_v6.cif",
+        "https://alphafold.ebi.ac.uk/files/AF-P04637-F1-model_v6.cif",
+        "https://alphafold.ebi.ac.uk/files/AF-P04637-F1-model_v6.cif#/AF-P00330-F1-model_v6.cif",
+        "https://alphafold.ebi.ac.uk/files/AF-P04637-F1-model_v6.cif?/AF-P00330-F1-model_v6.cif",
+    ],
 )
 def test_file_address_that_does_not_fit_the_model_is_a_source_error(server, url):
     entry = json.loads(saved("alphafold/prediction-P00330.json"))[0]

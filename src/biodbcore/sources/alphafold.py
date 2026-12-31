@@ -1,3 +1,5 @@
+from urllib.parse import urlsplit
+
 from ..accessions import ALPHAFOLD, PROTEIN, STRUCTURE_BY_ORGANISM, matches
 from ..errors import SourceError, UsageError
 from ..http import json_body
@@ -42,7 +44,8 @@ class Alphafold:
         version = entry["latestVersion"]
         url = entry["cifUrl"]
         model = f"{entry['entryId']}-model_v{version}.cif"
-        if not (isinstance(url, str) and url.startswith(("https://", "http://")) and url.endswith(f"/{model}")):
+        address = _address(url)
+        if not (address and address.scheme in ("https", "http") and not address.query and not address.fragment and address.path.endswith(f"/{model}")):
             raise SourceError(f"AlphaFold gave the file address {url!r}, which is not the model file of {entry['entryId']}.")
         remote = RemoteFile(url, f"{model}.gz", None, None, "cif.gz", "gzip")
         details = {
@@ -66,3 +69,12 @@ def _belongs(entry_id, accession, wanted):
     if wanted:
         return entry_id == wanted
     return entry_id.startswith(f"AF-{accession}-")
+
+
+def _address(url):
+    if not isinstance(url, str):
+        return None
+    try:
+        return urlsplit(url)
+    except ValueError:
+        return None
