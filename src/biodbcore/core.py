@@ -17,6 +17,7 @@ from .store import RECORD_SUFFIX, FileOutcome, fetch_file, present_record
 
 DEFAULT_MAX_RESULTS = 10
 DEFAULT_MAX_BYTES = 2 * 10**9
+TEXT_LIMIT = 200
 FIXED_LIMIT_HINT = "Only the user can raise the limit, with the setting BIODBCORE_MAX_BYTES."
 READ_FILTERS = {
     "include_subtaxa": ((bool,), "true or false"),
@@ -260,7 +261,7 @@ def resolve_item(item, available, client):
     for candidate in answer.items:
         if candidate.accession == accession:
             return candidate
-    raise UsageError(f"Unknown item: {item}." + "".join(f" {note}" for note in answer.notes))
+    raise UsageError(f"Unknown item: {item}." + "".join(f" {note[:TEXT_LIMIT]}" for note in answer.notes))
 
 
 def _ask(source, query, client, limit):

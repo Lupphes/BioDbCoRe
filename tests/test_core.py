@@ -581,3 +581,13 @@ def test_a_malformed_item_of_one_source_is_a_warning_and_the_other_source_answer
     result = find(broken, Stub("g", Kind.GENOME, [item("g", "X1")]), kind="genome", organism="Escherichia coli")
     assert [i.accession for i in result.items] == ["X1"]
     assert result.warnings == ["b failed: b gave an answer that BioDbCoRe cannot read (AttributeError)."]
+
+
+def test_long_source_notes_in_the_unknown_item_error_are_cut():
+    class Inactive(Stub):
+        def find(self, query, client, limit):
+            return SourceAnswer([], 0, ["Q15086 is inactive: " + "x" * 500])
+
+    with pytest.raises(UsageError) as error:
+        core.resolve_item("uniprot:Q15086", [Inactive("uniprot", Kind.PROTEIN, prefix="Q")], CLIENT)
+    assert str(error.value) == "Unknown item: uniprot:Q15086. " + ("Q15086 is inactive: " + "x" * 500)[: core.TEXT_LIMIT]

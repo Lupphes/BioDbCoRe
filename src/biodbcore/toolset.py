@@ -48,7 +48,7 @@ ARGUMENTS = {
     "evalue": "Highest e-value of a hit, default 1e-5",
     "max_bytes": "A lower size limit, in bytes or with a unit, for example 500MB. It cannot go above the setting BIODBCORE_MAX_BYTES, default 2GB",
 }
-TEXT_LIMIT = 200
+TEXT_LIMIT = core.TEXT_LIMIT
 MAX_RESULTS = 100
 UNCUT = {"url", "path"}
 
