@@ -28,7 +28,7 @@ Tool results SHALL hold items, paths, sizes, checks and hits. They SHALL NOT hol
 - **THEN** the result holds the file path and the record, and no VCF line
 
 ### Requirement: Writes stay in the data folder
-The server SHALL write data files, records and BLAST databases only below the data folder (`BIODBCORE_DATA_DIR`), and SHALL refuse a path argument that leaves it. A BLAST search also writes its query file and a link in a new folder in the system temporary folder, and removes them when it ends.
+The server SHALL write data files, records and BLAST databases only below the data folder (`BIODBCORE_DATA_DIR`), and SHALL refuse a path argument that leaves it. A folder link that the user made inside the data folder is part of the data folder: files written below it go where the link points, for example to a larger disk. No tool makes a link. A BLAST search also writes its query file and a link in a new folder in the system temporary folder, and removes them when it ends.
 
 #### Scenario: Path escape
 - **WHEN** a client calls `fetch_data` with the subfolder `../outside`

@@ -35,6 +35,10 @@ A tool SHALL return `{"status": "success", "data": ...}` with metadata and paths
 - **WHEN** `BioDbCoRe_fetch_data` is called with the subfolder `../outside`
 - **THEN** the result is `{"error": ...}` with "path outside the data folder" and nothing is written
 
+#### Scenario: Link that the user made
+- **WHEN** the user made `variants` in the data folder a link to a folder on another disk, and `BioDbCoRe_fetch_data` fetches `ena-variants:ERZ290008`
+- **THEN** the files are written through the link, as for the MCP tool; no tool makes a link
+
 #### Scenario: BLAST database outside
 - **WHEN** `BioDbCoRe_blast_local` is called with the database `../etc/passwd`
 - **THEN** the result is `{"error": ...}` with "path outside the data folder" and BLAST+ does not run
