@@ -179,6 +179,22 @@ def test_html_instead_of_json_is_a_source_error(server):
         find(server, 4932)
 
 
+@pytest.mark.parametrize("folder", ["https://example.org/other/", "{server}/ncbi-ftp/x/other/"])
+def test_a_folder_off_the_hosts_or_without_the_accession_is_a_source_error_before_a_request(server, folder):
+    from biodbcore.errors import SourceError
+
+    serve_ncbi(server, [4932])
+    accession = "GCF_000146045.2"
+    folder = folder.replace("{server}", server.url)
+    server.add(f"/datasets/genome/accession/{accession}/links", json.dumps({"assembly_links": [{"assembly_link_type": "FTP_LINK", "resource_link": folder}]}))
+    server.add("/ncbi-ftp/x/other/md5checksums.txt", "0123456789abcdef0123456789abcdef  ./other_genomic.fna.gz\n")
+    server.add("/ncbi-ftp/x/other/other_genomic.fna.gz", b"x" * 10)
+    source = NcbiGenomes(api=f"{server.url}/datasets")
+    with pytest.raises(SourceError, match=rf"^NCBI Datasets gave the folder .* for {accession}, which is not an NCBI folder of {accession}\.$"):
+        source.find(Query(accession=accession), Client(rates={"127.0.0.1": 1000.0}), 10)
+    assert [r for r in server.requests if r["path"].startswith("/ncbi-ftp/x/other/")] == []
+
+
 def test_a_positive_total_without_reports_is_a_source_error(server):
     from biodbcore.errors import SourceError
 

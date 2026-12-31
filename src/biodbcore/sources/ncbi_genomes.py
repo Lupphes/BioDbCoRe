@@ -1,6 +1,6 @@
 from ..accessions import GENOME, matches, refuse_unless_accepted
 from ..errors import SourceError
-from ..http import NCBI_DOMAIN, hosts_for, json_body
+from ..http import NCBI_DOMAIN, address_allowed, hosts_for, json_body
 from ..model import Item, Kind, RemoteFile, SourceAnswer
 from ..organism import DATASETS
 
@@ -72,7 +72,10 @@ class NcbiGenomes:
     def _item(self, client, report, reference=False):
         accession = report["accession"]
         folder = self._ftp_folder(client, accession)
-        name = folder.rstrip("/").rsplit("/", 1)[1] + "_genomic.fna.gz"
+        base = folder.rstrip("/").rsplit("/", 1)[-1]
+        if not (address_allowed(folder, self.hosts) and base.startswith(f"{accession}_")):
+            raise SourceError(f"NCBI Datasets gave the folder {folder[:200]} for {accession}, which is not an NCBI folder of {accession}.")
+        name = base + "_genomic.fna.gz"
         md5 = self._md5(client, folder, name)
         if md5 is None:
             raise Unusable(f"The NCBI folder of {accession} gives no MD5 for {name}.")

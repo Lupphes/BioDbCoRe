@@ -25,7 +25,11 @@ When NCBI has no reference genome for the taxon, the genome source SHALL say so 
 - **THEN** the answer says "no reference genome" and lists the other assemblies, none marked `reference`
 
 ### Requirement: Genomic FASTA with checksum
-The item SHALL list the `<accession>_<name>_genomic.fna.gz` file from the NCBI genomes FTP folder, with the MD5 from that folder's `md5checksums.txt` and the size from the server.
+The item SHALL list the `<accession>_<name>_genomic.fna.gz` file from the NCBI genomes FTP folder, with the MD5 from that folder's `md5checksums.txt` and the size from the server. Before the first request to the folder, the genome source SHALL check that it is an https address of NCBI and that its name starts with `<accession>_`; otherwise it SHALL give a source error. A size request that is redirected SHALL stay a `HEAD` request. A positive `total_count` without reports SHALL be a source error.
+
+#### Scenario: Folder of another accession
+- **WHEN** NCBI Datasets gives the folder `other/` for `GCF_000146045.2`
+- **THEN** the search fails with "not an NCBI folder of GCF_000146045.2" and sends no request to that folder
 
 #### Scenario: Yeast file
 - **WHEN** the user previews `ncbi-genomes:GCF_000146045.2`
