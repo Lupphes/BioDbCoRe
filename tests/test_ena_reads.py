@@ -213,3 +213,8 @@ def test_run_without_files_is_left_out_with_a_note(server):
     answer = find(server, limit=2)
     assert [i.accession for i in answer.items] == ["SRR1"]
     assert answer.notes == ["SRR2 is left out: ENA lists no FASTQ files for it."]
+
+
+def test_coverage_too_large_for_a_number_is_refused():
+    with pytest.raises(UsageError, match="Coverage must be a number of 0 or more: 1e"):
+        EnaReads().query_text(4932, {"minimum_coverage": 1e308, "genome_size_ungapped": 1000})

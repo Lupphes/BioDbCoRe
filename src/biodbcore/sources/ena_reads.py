@@ -112,7 +112,7 @@ class EnaReads:
             if low is not None and high is not None and low > high:
                 raise UsageError(f"The minimum coverage {low} is above the maximum {high}.")
             for value in (low, high):
-                if value is not None and not (math.isfinite(value) and value >= 0):
+                if value is not None and not (math.isfinite(value) and value >= 0 and math.isfinite(value * size)):
                     raise UsageError(f"Coverage must be a number of 0 or more: {value}.")
             if low is not None:
                 parts.append(f"base_count>={math.ceil(low * size)}")
