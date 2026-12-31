@@ -63,7 +63,9 @@ def remote_files(row, url_field, bytes_field, md5_field):
         name = path.rsplit("/", 1)[-1]
         size = sizes[index] if index < len(sizes) else ""
         md5 = digests[index] if index < len(digests) else ""
-        files.append(RemoteFile(url, name, int(size) if size.isdigit() else None, md5 or None, _format(name)))
+        if size and not (size.isascii() and size.isdecimal()):
+            raise SourceError(f"ENA gave the size {size[:80]!r} for {name}, which is not a number of bytes.")
+        files.append(RemoteFile(url, name, int(size) if size else None, md5 or None, _format(name)))
     return files
 
 

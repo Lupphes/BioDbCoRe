@@ -83,3 +83,14 @@ def test_a_row_with_empty_last_cells_keeps_its_width_and_has_no_md5(server):
     (row,) = search(Client(rates={"127.0.0.1": 1000.0}), f"{server.url}/ena", "read_run", "q", fields)
     (file,) = remote_files(row, "fastq_ftp", "fastq_bytes", "fastq_md5")
     assert (file.bytes, file.md5) == (None, None)
+
+
+def test_a_size_that_is_not_a_number_is_a_source_error():
+    row = {"u": "ftp.sra.ebi.ac.uk/a.vcf", "b": "bad", "m": ""}
+    with pytest.raises(SourceError, match=r"^ENA gave the size 'bad' for a\.vcf, which is not a number of bytes\.$"):
+        remote_files(row, "u", "b", "m")
+
+
+def test_an_empty_size_stays_allowed():
+    row = {"u": "ftp.sra.ebi.ac.uk/a.vcf;ftp.sra.ebi.ac.uk/b.vcf", "b": "10;", "m": ""}
+    assert [f.bytes for f in remote_files(row, "u", "b", "m")] == [10, None]
