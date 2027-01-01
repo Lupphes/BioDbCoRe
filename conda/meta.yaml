@@ -37,8 +37,8 @@ about:
   license: MIT
   summary: "BioDbCoRe: find and fetch biological data files"
   description: |
-    BioDbCoRe finds genomes, sequencing runs, VCF files, proteins and structures
-    for an organism or an accession, and downloads them with a size limit, resume
+    BioDbCoRe finds genomes, sequencing reads, variants (VCF files), proteins and
+    structures for an organism or an accession, and downloads them with a size limit, resume
     and checksum checks. It searches a sequence with local BLAST+, and gives its
     tools to AI clients over MCP and ToolUniverse.
   doc_url: https://github.com/Lupphes/biodbcore
