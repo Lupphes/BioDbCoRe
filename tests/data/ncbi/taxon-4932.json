@@ -1,0 +1,14 @@
+{
+ "taxonomy_nodes": [
+  {
+   "query": [
+    "4932"
+   ],
+   "taxonomy": {
+    "tax_id": 4932,
+    "organism_name": "Saccharomyces cerevisiae",
+    "rank": "SPECIES"
+   }
+  }
+ ]
+}

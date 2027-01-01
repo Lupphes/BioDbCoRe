@@ -1,0 +1,55 @@
+[
+  {
+    "name": "BioDbCoRe_find_data",
+    "type": "BioDbCoReFindData",
+    "description": "Find biological data files (genome, reads, variants, protein, structure) for an organism or an accession. Returns items with source, size, format and checksum. Downloads nothing.",
+    "parameter": {
+      "type": "object",
+      "properties": {
+        "kind": {"type": ["string", "null"], "description": "genome, reads, variants, protein or structure. Needed with organism or taxonomy_id. Structures are found by accession only."},
+        "organism": {"type": ["string", "null"], "description": "Scientific name, for example Saccharomyces cerevisiae"},
+        "taxonomy_id": {"type": ["integer", "null"], "description": "NCBI taxonomy id"},
+        "accession": {"type": ["string", "null"], "description": "GCF_, GCA_, SRR, ERR, DRR, ERZ, PRJEB, PRJNA or PRJDB accession, UniProt accession such as P00330, reviewed-<taxonomy id> for all reviewed proteins of a taxon, AlphaFold id such as AF-P00330-F1, or PDB id such as 4W6Z. Accessions are upper case"},
+        "filters": {"type": ["object", "null"], "description": "Read filters, only for kind reads with organism or taxonomy_id: include_subtaxa (true or false), instrument_platform (text, for example ILLUMINA), library_strategy (text, for example WGS), minimum_coverage and maximum_coverage (numbers, need genome_size_ungapped), genome_size_ungapped (whole number of bases). Other names are refused."},
+        "max_results": {"type": ["integer", "null"], "description": "Most items to return, 1 to 100, default 10"}
+      },
+      "required": []
+    }
+  },
+  {
+    "name": "BioDbCoRe_fetch_data",
+    "type": "BioDbCoReFetchData",
+    "description": "Download the files of one item from find_data into the data folder. Resumes partial files that have an MD5 from the source, and checks checksums. Refuses files above max_bytes. Returns paths, not file content.",
+    "parameter": {
+      "type": "object",
+      "properties": {
+        "item": {"type": "string", "description": "Item id from find_data, for example ncbi-genomes:GCF_000146045.2"},
+        "subfolder": {"type": ["string", "null"], "description": "Folder below the data folder (BIODBCORE_DATA_DIR)"},
+        "max_bytes": {"type": ["integer", "string", "null"], "description": "A lower size limit, in bytes or with a unit, for example 500MB. It cannot go above the setting BIODBCORE_MAX_BYTES, default 2GB"}
+      },
+      "required": ["item"]
+    }
+  },
+  {
+    "name": "BioDbCoRe_blast_local",
+    "type": "BioDbCoReBlastLocal",
+    "description": "Run local BLAST+ for one sequence against a FASTA file in the data folder. Returns the top hits. For a known accession or a downloaded file, fetch the file first and pass its path as query. Use sequence only for letters that the user gave. Never write a sequence from memory.",
+    "parameter": {
+      "type": "object",
+      "properties": {
+        "query": {"type": ["string", "null"], "description": "FASTA file with one sequence below the data folder, plain or gzip, as fetch_data gives its path, for example protein/P00330/P00330.fasta.gz. For a known accession, fetch it first and pass its path here"},
+        "sequence": {"type": ["string", "null"], "description": "One protein or DNA sequence: letters only, or one FASTA record. At most 100,000 letters. Use it only for letters that the user gave. Give sequence or query, not both"},
+        "database": {"type": "string", "description": "FASTA file below the data folder, as fetch_data gives its path, for example protein/reviewed-559292/reviewed-559292.fasta.gz. blastp, blastn, tblastn or blastx follows from the two sequence types"},
+        "max_hits": {"type": ["integer", "null"], "description": "Most hits to return, 1 to 100, default 10"},
+        "evalue": {"type": ["number", "null"], "description": "Highest e-value of a hit, default 1e-5"}
+      },
+      "required": ["database"]
+    }
+  },
+  {
+    "name": "BioDbCoRe_list_sources",
+    "type": "BioDbCoReListSources",
+    "description": "List the data sources and tools that are installed, with the kinds each one serves.",
+    "parameter": {"type": "object", "properties": {}, "required": []}
+  }
+]

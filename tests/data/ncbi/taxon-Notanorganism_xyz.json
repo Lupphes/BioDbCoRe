@@ -1,0 +1,17 @@
+{
+ "taxonomy_nodes": [
+  {
+   "query": [
+    "Notanorganism xyz"
+   ],
+   "errors": [
+    {
+     "reason": "The taxonomy name you specified (Notanorganism xyz) is not a recognized NCBI Taxonomy name.",
+     "invalid_identifiers": [
+      "Notanorganism xyz"
+     ]
+    }
+   ]
+  }
+ ]
+}

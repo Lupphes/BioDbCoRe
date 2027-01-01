@@ -1,5 +1,1 @@
-# biodbcore/__init__.py
-
-from .biodbcore import (
-    Pipeline
-)
+__version__ = "1.0.0"

@@ -1,0 +1,14 @@
+{
+ "taxonomy_nodes": [
+  {
+   "query": [
+    "4931"
+   ],
+   "taxonomy": {
+    "tax_id": 4931,
+    "organism_name": "Saccharomyces x bayanus",
+    "rank": "SPECIES"
+   }
+  }
+ ]
+}

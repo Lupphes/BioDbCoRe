@@ -1,0 +1,146 @@
+{
+ "reports": [
+  {
+   "accession": "GCA_019431265.1",
+   "organism": {
+    "tax_id": 4931,
+    "organism_name": "Saccharomyces x bayanus",
+    "infraspecific_names": {
+     "strain": "FM677"
+    }
+   },
+   "assembly_info": {
+    "assembly_name": "ASM1943126v1",
+    "assembly_level": "Complete Genome"
+   },
+   "assembly_stats": {
+    "total_sequence_length": "12163509",
+    "total_ungapped_length": "12163509"
+   }
+  },
+  {
+   "accession": "GCA_013180675.1",
+   "organism": {
+    "tax_id": 4931,
+    "organism_name": "Saccharomyces x bayanus",
+    "infraspecific_names": {
+     "strain": "CBS 380"
+    }
+   },
+   "assembly_info": {
+    "assembly_name": "ASM1318067v1",
+    "assembly_level": "Scaffold"
+   },
+   "assembly_stats": {
+    "total_sequence_length": "13465308",
+    "total_ungapped_length": "13451464"
+   }
+  },
+  {
+   "accession": "GCA_013180695.1",
+   "organism": {
+    "tax_id": 4931,
+    "organism_name": "Saccharomyces x bayanus",
+    "infraspecific_names": {
+     "strain": "CBS 380"
+    }
+   },
+   "assembly_info": {
+    "assembly_name": "ASM1318069v1",
+    "assembly_level": "Scaffold"
+   },
+   "assembly_stats": {
+    "total_sequence_length": "12509137",
+    "total_ungapped_length": "12503868"
+   }
+  },
+  {
+   "accession": "GCA_029873595.1",
+   "organism": {
+    "tax_id": 4931,
+    "organism_name": "Saccharomyces x bayanus",
+    "infraspecific_names": {
+     "strain": "L1"
+    }
+   },
+   "assembly_info": {
+    "assembly_name": "ASM2987359v1",
+    "assembly_level": "Contig"
+   },
+   "assembly_stats": {
+    "total_sequence_length": "11848263",
+    "total_ungapped_length": "11848263"
+   }
+  },
+  {
+   "accession": "GCA_949649765.1",
+   "organism": {
+    "tax_id": 4931,
+    "organism_name": "Saccharomyces x bayanus"
+   },
+   "assembly_info": {
+    "assembly_name": "2578 Saccharomyces bayanus",
+    "assembly_level": "Contig"
+   },
+   "assembly_stats": {
+    "total_sequence_length": "14541968",
+    "total_ungapped_length": "14541968"
+   }
+  },
+  {
+   "accession": "GCA_013180165.1",
+   "organism": {
+    "tax_id": 4931,
+    "organism_name": "Saccharomyces x bayanus",
+    "infraspecific_names": {
+     "strain": "FM1309"
+    }
+   },
+   "assembly_info": {
+    "assembly_name": "ASM1318016v1",
+    "assembly_level": "Scaffold"
+   },
+   "assembly_stats": {
+    "total_sequence_length": "11863288",
+    "total_ungapped_length": "11858788"
+   }
+  },
+  {
+   "accession": "GCA_013180065.1",
+   "organism": {
+    "tax_id": 4931,
+    "organism_name": "Saccharomyces x bayanus",
+    "infraspecific_names": {
+     "strain": "NCAIM 676"
+    }
+   },
+   "assembly_info": {
+    "assembly_name": "ASM1318006v1",
+    "assembly_level": "Scaffold"
+   },
+   "assembly_stats": {
+    "total_sequence_length": "12225477",
+    "total_ungapped_length": "12217162"
+   }
+  },
+  {
+   "accession": "GCA_013180125.1",
+   "organism": {
+    "tax_id": 1387711,
+    "organism_name": "Saccharomyces x bayanus NBRC1948",
+    "infraspecific_names": {
+     "strain": "NBRC1948"
+    }
+   },
+   "assembly_info": {
+    "assembly_name": "ASM1318012v1",
+    "assembly_level": "Scaffold"
+   },
+   "assembly_stats": {
+    "total_sequence_length": "11022916",
+    "total_ungapped_length": "11019209"
+   }
+  }
+ ],
+ "total_count": 8
+}

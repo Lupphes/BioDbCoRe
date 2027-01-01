@@ -1,0 +1,9 @@
+{
+ "assembly_links": [
+  {
+   "accession": "GCF_000240185.1",
+   "assembly_link_type": "FTP_LINK",
+   "resource_link": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/240/185/GCF_000240185.1_ASM24018v2/"
+  }
+ ]
+}

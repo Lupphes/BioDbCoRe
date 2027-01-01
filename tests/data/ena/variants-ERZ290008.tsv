@@ -1,0 +1,2 @@
+analysis_accession	study_accession	scientific_name	tax_id	analysis_title	submitted_ftp	submitted_bytes	submitted_md5
+ERZ290008	PRJEB13488	Saccharomyces cerevisiae	4932	De_novo_variant_detection_33	ftp.sra.ebi.ac.uk/vol1/analysis/ERZ290/ERZ290008/WA_RM_2_T4.de_novo.vcf.gz;ftp.sra.ebi.ac.uk/vol1/analysis/ERZ290/ERZ290008/WA_RM_2_T4.de_novo.vcf.gz.tbi	3539;111	36052d147021bec68b00bc6c01b516be;52bdb764f826f2773805747ee65290f6

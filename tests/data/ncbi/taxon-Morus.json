@@ -1,0 +1,24 @@
+{
+ "taxonomy_nodes": [
+  {
+   "query": [
+    "Morus"
+   ],
+   "taxonomy": {
+    "tax_id": 3497,
+    "organism_name": "Morus",
+    "rank": "GENUS"
+   }
+  },
+  {
+   "query": [
+    "Morus"
+   ],
+   "taxonomy": {
+    "tax_id": 37577,
+    "organism_name": "Morus",
+    "rank": "GENUS"
+   }
+  }
+ ]
+}

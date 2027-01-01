@@ -1,0 +1,23 @@
+{
+ "reports": [
+  {
+   "accession": "GCA_019431265.1",
+   "organism": {
+    "tax_id": 4931,
+    "organism_name": "Saccharomyces x bayanus",
+    "infraspecific_names": {
+     "strain": "FM677"
+    }
+   },
+   "assembly_info": {
+    "assembly_name": "ASM1943126v1",
+    "assembly_level": "Complete Genome"
+   },
+   "assembly_stats": {
+    "total_sequence_length": "12163509",
+    "total_ungapped_length": "12163509"
+   }
+  }
+ ],
+ "total_count": 1
+}

@@ -1,0 +1,9 @@
+{
+ "assembly_links": [
+  {
+   "accession": "GCF_000146045.2",
+   "assembly_link_type": "FTP_LINK",
+   "resource_link": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/146/045/GCF_000146045.2_R64/"
+  }
+ ]
+}

@@ -1,0 +1,2 @@
+run_accession	fastq_ftp	fastq_bytes	fastq_md5	scientific_name	tax_id	instrument_platform	instrument_model	library_strategy	library_layout	base_count	read_count	study_accession
+DRR001833	ftp.sra.ebi.ac.uk/vol1/fastq/DRR001/DRR001833/DRR001833_1.fastq.gz;ftp.sra.ebi.ac.uk/vol1/fastq/DRR001/DRR001833/DRR001833_2.fastq.gz	203031877;195722563	88e5a7fba4cec594339d49fe25c1910e;676607ccc99e3df6db22329b1856ed69	Saccharomyces cerevisiae	4932	ILLUMINA	Illumina Genome Analyzer II	OTHER	PAIRED	623457540	3463653	PRJDB43

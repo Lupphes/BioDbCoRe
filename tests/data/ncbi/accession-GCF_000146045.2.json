@@ -1,0 +1,24 @@
+{
+ "reports": [
+  {
+   "accession": "GCF_000146045.2",
+   "organism": {
+    "tax_id": 559292,
+    "organism_name": "Saccharomyces cerevisiae S288C",
+    "infraspecific_names": {
+     "strain": "S288C"
+    }
+   },
+   "assembly_info": {
+    "assembly_name": "R64",
+    "assembly_level": "Complete Genome",
+    "refseq_category": "reference genome"
+   },
+   "assembly_stats": {
+    "total_sequence_length": "12071326",
+    "total_ungapped_length": "12071326"
+   }
+  }
+ ],
+ "total_count": 1
+}

@@ -1,0 +1,14 @@
+{
+ "taxonomy_nodes": [
+  {
+   "query": [
+    "562"
+   ],
+   "taxonomy": {
+    "tax_id": 562,
+    "organism_name": "Escherichia coli",
+    "rank": "SPECIES"
+   }
+  }
+ ]
+}
