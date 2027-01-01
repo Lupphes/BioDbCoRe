@@ -31,7 +31,7 @@ Publishing to anaconda.org and Docker Hub SHALL run only for a version tag `v*` 
 The Docker image SHALL have the ENTRYPOINT `biodbcore` and SHALL include BLAST+ from release 1.0.0.
 
 #### Scenario: Help in Docker
-- **WHEN** a user runs `docker run --rm luppo/biodbcore:0.2.0 --help`
+- **WHEN** a user runs `docker run --rm luppo/biodbcore:1.0.0 --help`
 - **THEN** the help lists `find`, `fetch` and `sources`
 
 #### Scenario: BLAST+ in Docker
@@ -42,7 +42,7 @@ The Docker image SHALL have the ENTRYPOINT `biodbcore` and SHALL include BLAST+ 
 Publishing SHALL NOT delete or overwrite an existing Docker tag other than `latest`, or an existing conda version.
 
 #### Scenario: Pinned old image
-- **WHEN** 0.2.0 is published
+- **WHEN** 1.0.0 is published
 - **THEN** `luppo/biodbcore:1b8dd90e307a6937b09b9d7088f3b8ec5e8dacc8` and conda `luppo::biodbcore=0.1.3` still resolve
 
 ### Requirement: No personal data in the tool

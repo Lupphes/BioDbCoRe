@@ -10,9 +10,9 @@ The tested facts behind this proposal are in `design.md`, section Context.
 
 ## What Changes
 
-Version 1 has four milestones. Each milestone is one release and works alone.
+Version 1 has four milestones. Each milestone works alone, and all four ship together as release 1.0.0.
 
-1. **Find and fetch genomes, reads and VCF files** (release 0.2.0)
+1. **Find and fetch genomes, reads and VCF files**
    - New `biodbcore find` and `biodbcore fetch` commands on one core. The old `--mode` command and its code go. **BREAKING**
    - Search by organism name, taxonomy id or accession. A preview shows source, size, format and checksum. "Nothing found" is an answer.
    - Genomes: the NCBI reference genome, from the NCBI genomes FTP with its MD5.
@@ -20,8 +20,8 @@ Version 1 has four milestones. Each milestone is one release and works alone.
    - VCF files: ENA analyses of variation, with ENA's sizes and MD5s.
    - One downloader: size limit, resume, checksum, and a source record for each file.
    - Messages on stderr, clear exit codes, tests, one licence (MIT, proposed until the owner confirms), publishing only on a version tag, Python 3.11 or later.
-2. **MCP server and ToolUniverse plugin** (release 0.3.0): `biodbcore serve` exposes the core as MCP tools over stdio. The extra `biodbcore[tooluniverse]` adds the same functions as ToolUniverse tools through ToolUniverse's plugin entry point.
-3. **Proteins and structures** (release 0.4.0): UniProt sequences, AlphaFold models and RCSB PDB files.
+2. **MCP server and ToolUniverse plugin**: `biodbcore serve` exposes the core as MCP tools over stdio. The extra `biodbcore[tooluniverse]` adds the same functions as ToolUniverse tools through ToolUniverse's plugin entry point.
+3. **Proteins and structures**: UniProt sequences, AlphaFold models and RCSB PDB files.
 4. **Local BLAST+** (release 1.0.0): BLAST a sequence against a fetched file or a local FASTA file.
 
 Changed from the first scope:

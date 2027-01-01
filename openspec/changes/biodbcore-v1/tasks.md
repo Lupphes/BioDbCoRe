@@ -2,7 +2,7 @@
 
 All checks run in Docker with only the repository mounted, through `script/test` (task 1.1). "Unit" means tests with saved HTTP answers and a local test server, without network. "Live" means `script/test --live`, which calls the real sources and runs before each release, not in CI.
 
-## 1. Milestone 1: find and fetch genomes, reads and VCF files (release 0.2.0)
+## 1. Milestone 1: find and fetch genomes, reads and VCF files
 
 - [x] 1.1 Add `tests/`, pytest, a local HTTP test server fixture and `script/test` that runs pytest in a `python:3.12-slim` container with the repository mounted read-only and no home folder. Verify: `script/test` runs one empty test and passes.
 - [x] 1.2 Add the shared HTTP client and downloader (design D5): `.part` file, range resume, restart on HTTP 200, MD5, size and gzip checks, rename after the checks, `filelock` lock, timeouts, retries for 429, 5xx and timeouts, a per-host rate limit, client name `biodbcore/<version>`, `NCBI_API_KEY` only for NCBI hosts. Verify: unit tests kill a download with SIGKILL and resume it to the right MD5, refuse a wrong MD5 and delete the `.part`, restart on HTTP 200, wait for `Retry-After`, fail the second of two parallel downloads with "already downloading", show that no request holds an email address, and find no email address in the package source outside its metadata.
@@ -19,9 +19,9 @@ All checks run in Docker with only the repository mounted, through `script/test`
 - [x] 1.13 Remove `biodbcore.py`, `db/`, `requirements.txt` and `environment.yml`. Set `python_requires=">=3.11"`, list only the new dependencies with lower bounds in `setup.py`, point the console script at the new CLI, update `conda/meta.yaml` to Python 3.11 to 3.14 and the new dependencies, set the version to 0.2.0, and base the Dockerfile on `python:3.12-slim` with ENTRYPOINT `biodbcore`. Verify: `pip install .` works on 3.11, 3.12, 3.13 and 3.14 in Docker and fails on 3.10, and `docker run --rm <image> --help` lists `find`, `fetch` and `sources`.
 - [x] 1.14 Make `LICENSE`, `setup.py` and `conda/meta.yaml` name MIT (design D9), in one commit of its own. Verify: a unit test compares the three files.
 - [x] 1.15 Change both workflows: a test job on Python 3.11 to 3.14 for each push and pull request, and publishing only for a tag `v*` after the tests pass, without a step that deletes or overwrites an old tag or version. Verify: `actionlint` passes in Docker, and the workflow files have no publish step without the tag condition.
-- [x] 1.16 Write the README: install with pip, conda and Docker, `find` and `fetch` for genomes, reads and VCF files, the data folder, the size limit, the source record and the exit codes. Verify: each command in the README runs as written in Docker. The conda and Docker Hub install lines can run only after the `v0.2.0` release: check them then.
+- [x] 1.16 Write the README: install with pip, conda and Docker, `find` and `fetch` for genomes, reads and VCF files, the data folder, the size limit, the source record and the exit codes. Verify: each command in the README runs as written in Docker. The conda and Docker Hub install lines can run only after the `v1.0.0` release: check them then.
 
-## 2. Milestone 2: MCP server and ToolUniverse plugin (release 0.3.0)
+## 2. Milestone 2: MCP server and ToolUniverse plugin
 
 - [x] 2.1 Add `mcp` 2.x and `biodbcore serve`, an `MCPServer` over stdio, with logs on stderr. Verify: a stdio test in Docker sends `initialize`, `tools/list` and `find_data`, and every stdout line parses as JSON-RPC.
 - [x] 2.2 Add the tools `find_data`, `fetch_data` and `list_sources` with the descriptions from `design.md`. Verify: an in-memory client test compares the tool names and descriptions.
@@ -34,7 +34,7 @@ All checks run in Docker with only the repository mounted, through `script/test`
 - [x] 2.9 Document the plugin in the README: `pip install ".[tooluniverse]"` from a clone, as the pip install of the core (the package is not on PyPI), `tu info BioDbCoRe_find_data`, and the data folder setting. Verify: the README commands run as written in Docker.
 - [x] 2.10 Make the setting `BIODBCORE_MAX_BYTES`, or its default of 2 GB, a ceiling for the MCP and ToolUniverse tools: `max_bytes` can only lower the limit, also for a file of unknown size, and the refusal names the setting, not `--max_bytes`. The CLI flag keeps going above the setting. Verify: unit tests for a higher and a lower `max_bytes` with and without the setting, for a file of unknown size, and for the CLI flag above the setting; MCP and ToolUniverse tests for the refusal text.
 
-## 3. Milestone 3: proteins and structures (release 0.4.0)
+## 3. Milestone 3: proteins and structures
 
 - [x] 3.1 Add the `uniprot` source: FASTA by accession, and the reviewed proteins of an organism as one FASTA item with the count. Verify: unit tests with saved answers. Live: P00330 has 348 residues.
 - [x] 3.2 Add the `alphafold` source by UniProt accession, with gzip transfer and no source checksum. Verify: unit tests with saved answers. Live: AF-P00330-F1 downloads with the `biodbcore/<version>` client name.
@@ -46,7 +46,7 @@ All checks run in Docker with only the repository mounted, through `script/test`
 - [x] 4.1 Add the `blast-local` tool: find BLAST+ on `PATH`, detect the sequence type, build the database in a temporary folder and rename it, lock it, and reuse it when the FASTA size and modification time match. Verify: unit tests in a container with BLAST+ show one `makeblastdb` run for two searches, and the install message without BLAST+.
 - [x] 4.2 Run `blastp`, `blastn`, `tblastn` or `blastx` (design D14) with tabular output and return the top hits (default 10, e-value 1e-5). Verify: unit tests with small FASTA files in `tests/data/`: a protein hit, a DNA hit at the right positions, and zero hits for a shuffled sequence.
 - [x] 4.3 Add `biodbcore blast`, the MCP tool `blast_local` and the ToolUniverse tool `BioDbCoRe_blast_local`, which accept only FASTA files below the data folder and sequences up to 100,000 letters. Verify: CLI tests, and in-memory MCP and ToolUniverse tests for a hit, a refused path and a refused long sequence.
-- [ ] 4.4 Install `ncbi-blast+` in the Docker image and record the image size in the README. Set the version to 1.0.0. Verify: `docker run --rm --entrypoint blastp <image> -version` prints a version. BLAST+ and the image size are done. The version stays 0.2.0 until the release, by the owner's word.
+- [x] 4.4 Install `ncbi-blast+` in the Docker image and record the image size in the README. Set the version to 1.0.0. Verify: `docker run --rm --entrypoint blastp <image> -version` prints a version. The version is 1.0.0.
 - [x] 4.5 Document BLAST in the README for CLI, MCP and ToolUniverse. Verify: the README commands run as written in Docker.
 
 ## 5. Release check for version 1

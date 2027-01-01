@@ -7,11 +7,11 @@ Defines the `biodbcore` commands, what they write to stdout and stderr, and thei
 ## ADDED Requirements
 
 ### Requirement: Commands
-The CLI SHALL offer `find`, `fetch` and `sources` from release 0.2.0, `serve` from 0.3.0 and `blast` from 1.0.0, and no other command.
+The CLI SHALL offer `find`, `fetch`, `sources`, `serve` and `blast`, and no other command.
 
 #### Scenario: Help
-- **WHEN** the user runs `biodbcore --help` on release 0.2.0
-- **THEN** the help lists `find`, `fetch` and `sources`, and no `--mode` option
+- **WHEN** the user runs `biodbcore --help` on release 1.0.0
+- **THEN** the help lists `find`, `fetch`, `sources`, `serve` and `blast`, and no `--mode` option
 
 ### Requirement: Result on stdout, messages on stderr
 Each command SHALL write only its result to stdout, as text or as JSON with `--json`. Messages, warnings and progress SHALL go to stderr.

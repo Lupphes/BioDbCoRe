@@ -200,9 +200,9 @@ CLI options use underscores, like the 0.1.3 options.
 No hard date is given. Today's genome download fails for every species, so milestone 1 has the most value soonest.
 
 ```text
-M1 find and fetch: genomes, reads and VCF files (0.2.0)
- └── M2 MCP server and ToolUniverse plugin (0.3.0)
-      ├── M3 proteins and structures (0.4.0)
+M1 find and fetch: genomes, reads and VCF files
+ └── M2 MCP server and ToolUniverse plugin
+      ├── M3 proteins and structures
       └── M4 local BLAST+ (1.0.0)
            └── (after 1.0.0, only with the owner's go) contribution to the ToolUniverse repository
 ```
@@ -353,9 +353,9 @@ MCP tool descriptions (model input):
 
 Arguments: `find_data(kind, organism, taxonomy_id, accession, filters, max_results=10)`, with one of `organism`, `taxonomy_id` or `accession`, and `kind` with `organism` or `taxonomy_id`. `fetch_data(item, subfolder, max_bytes)`. `blast_local(database, query, sequence, max_hits=10, evalue=1e-5)`, with exactly one of `query` and `sequence` (D15). `list_sources()`.
 
-Text from a source (study titles, descriptions) goes to the model as data, cut to 200 characters. On 0.3.0 the kinds in the `find_data` description are only those installed.
+Text from a source (study titles, descriptions) goes to the model as data, cut to 200 characters. The kinds in the `find_data` description are only those installed.
 
-ToolUniverse tools (model input): `BioDbCoRe_find_data`, `BioDbCoRe_fetch_data`, `BioDbCoRe_list_sources` and, from 1.0.0, `BioDbCoRe_blast_local`, with the same descriptions and arguments as the MCP tools. One config in `data/biodbcore_tools.json`:
+ToolUniverse tools (model input): `BioDbCoRe_find_data`, `BioDbCoRe_fetch_data`, `BioDbCoRe_list_sources` and `BioDbCoRe_blast_local`, with the same descriptions and arguments as the MCP tools. One config in `data/biodbcore_tools.json`:
 
 ```json
 {
@@ -389,8 +389,8 @@ A result is `{"status": "success", "data": {"items": [...], "total": 1}}` or `{"
 
 ## Release Plan
 
-1. Tag `v0.2.0` after milestone 1. The workflows test, then publish to anaconda.org and Docker Hub.
-2. Each later milestone gets its own tag.
+1. Tag `v1.0.0` after milestone 4: the four milestones ship together in this one release. The workflows test, then publish to anaconda.org and Docker Hub.
+2. Each later version gets its own tag.
 3. Rollback: publish a fixed version. Old tags and versions stay, so users can pin one.
 4. The contribution to the ToolUniverse repository comes after 1.0.0, only with the owner's go and wording (task 6.1).
 
