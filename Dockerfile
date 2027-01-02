@@ -9,7 +9,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY setup.py README.md LICENSE /app/
+COPY setup.py pyproject.toml README.md LICENSE /app/
 COPY src /app/src
 RUN pip install --no-cache-dir --root-user-action=ignore . && rm -rf /app
 WORKDIR /data
