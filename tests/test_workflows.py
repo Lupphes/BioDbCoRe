@@ -151,6 +151,7 @@ def test_the_tag_check_refuses_a_bad_or_missing_tag(tmp_path):
 
 def test_the_token_check_needs_the_luppo_login(tmp_path):
     answers = {
+        "ServerError: ('x', 503)": 1,
         "Anonymous User": 1,
         "Username: someone": 1,
         "Username: luppo-old": 1,
@@ -161,6 +162,10 @@ def test_the_token_check_needs_the_luppo_login(tmp_path):
         tools = {"anaconda": f"printf '%s\\n' '{answer}' >&2"}
         result = _script("Check the anaconda.org token", {"ANACONDA_API_TOKEN": "tok-5e3c"}, tools, tmp_path / str(number))
         assert result.returncode == status, answer
+        if "503" in answer:
+            assert "Could not check the anaconda.org token" in result.stderr and "503" in result.stderr
+        elif status:
+            assert "does not log in to anaconda.org as luppo" in result.stderr, answer
         assert "tok-5e3c" not in result.stdout + result.stderr
 
 

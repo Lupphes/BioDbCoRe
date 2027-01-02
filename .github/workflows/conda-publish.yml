@@ -133,10 +133,16 @@ jobs:
           ANACONDA_API_TOKEN: ${{ secrets.ANACONDA_TOKEN }}
         run: |
           answer=$(anaconda org whoami 2>&1) || true
-          if ! grep -Fqx "Username: luppo" <<<"${answer}"; then
-            echo "The secret ANACONDA_TOKEN does not log in to anaconda.org as luppo. It is missing, expired or wrong: make a new token with the upload scope and set the secret." >&2
-            exit 1
+          if grep -Fqx "Username: luppo" <<<"${answer}"; then
+            exit 0
           fi
+          if grep -Eq "^(Anonymous User|Username: )" <<<"${answer}"; then
+            echo "The secret ANACONDA_TOKEN does not log in to anaconda.org as luppo. It is missing, expired or wrong: make a new token that can upload conda packages to luppo, and set the secret." >&2
+          else
+            echo "Could not check the anaconda.org token:" >&2
+            grep -E "Error" <<<"${answer}" >&2 || true
+          fi
+          exit 1
 
       - name: Build and test the noarch package
         run: conda build conda --override-channels --channel conda-forge --no-anaconda-upload --output-folder out
