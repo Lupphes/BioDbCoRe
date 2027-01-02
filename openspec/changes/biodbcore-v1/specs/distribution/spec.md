@@ -27,6 +27,14 @@ Publishing to anaconda.org and Docker Hub SHALL run only for a version tag `v*` 
 - **WHEN** a commit is pushed to master without a tag
 - **THEN** the tests run and nothing is published
 
+#### Scenario: Publish an existing tag to conda again
+- **WHEN** the owner starts the conda workflow from master with the input `tag` set to an existing tag `vX.Y.Z` whose version is not on anaconda.org
+- **THEN** the workflow from master tests and builds the code of that tag and uploads it with the label `main`, and Docker publishes nothing
+
+#### Scenario: Recipe change in a pull request
+- **WHEN** a pull request changes `conda/` or the conda workflow
+- **THEN** the package is built and its recipe tests run, without the anaconda.org token and without an upload
+
 ### Requirement: Docker image runs biodbcore
 The Docker image SHALL have the ENTRYPOINT `biodbcore` and SHALL include BLAST+ from release 1.0.0.
 
