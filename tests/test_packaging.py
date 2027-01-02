@@ -24,3 +24,11 @@ def test_docker_image_runs_biodbcore():
     assert 'ENTRYPOINT ["biodbcore"]' in dockerfile
     assert dockerfile.startswith("FROM python:3.12-slim")
     assert "apt-get install -y --no-install-recommends ncbi-blast+" in dockerfile
+
+
+def test_readme_links_work_on_pypi():
+    readme = (ROOT / "README.md").read_text()
+    targets = re.findall(r"\]\(([^)]+)\)", readme) + re.findall(r'src="([^"]+)"', readme)
+    assert targets
+    for target in targets:
+        assert target.startswith("https://"), target
