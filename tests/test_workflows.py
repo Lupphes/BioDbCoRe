@@ -1,7 +1,7 @@
 from pathlib import Path
 
 WORKFLOWS = Path(__file__).parent.parent / ".github/workflows"
-PUBLISHING = ("docker-publish.yml", "conda-publish.yml")
+PUBLISHING = ("docker-publish.yml", "conda-publish.yml", "pypi-publish.yml")
 
 
 def on_block(text):
@@ -91,12 +91,15 @@ def test_the_token_is_checked_before_the_build_and_only_where_it_is_needed():
     assert "--label main" in _run_line(publish, "Upload to anaconda.org with the label main")
 
 
-def _script(step, env, tools, tmp_path):
+def _block(step, workflow="conda-publish.yml"):
+    text = (WORKFLOWS / workflow).read_text()
+    return text.split(f"- name: {step}\n", 1)[1].split("run: |\n", 1)[1].split("\n\n", 1)[0]
+
+
+def _script(step, env, tools, tmp_path, workflow="conda-publish.yml"):
     import subprocess
 
-    text = (WORKFLOWS / "conda-publish.yml").read_text()
-    block = text.split(f"- name: {step}\n", 1)[1].split("run: |\n", 1)[1].split("\n\n", 1)[0]
-    script = "\n".join(line.removeprefix("          ") for line in block.splitlines())
+    script = "\n".join(line.removeprefix("          ") for line in _block(step, workflow).splitlines())
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     for tool, body in tools.items():
@@ -232,3 +235,83 @@ def test_conda_stops_when_the_version_list_cannot_be_read(tmp_path):
         result = _version_check(tmp_path / str(status), status)
         assert result.returncode == 1, status
         assert "Could not read the version list" in result.stderr
+
+
+def test_pypi_publishes_a_tag_after_the_tests_as_conda_does():
+    text = (WORKFLOWS / "pypi-publish.yml").read_text()
+    conda = (WORKFLOWS / "conda-publish.yml").read_text()
+    trigger = on_block(text).split("  pull_request:", 1)[0]
+    assert trigger.replace("such as v1.0.1", "such as v1.0.0") == on_block(conda).split("  pull_request:", 1)[0]
+    assert "group: pypi-publish-${{ inputs.tag || github.ref_name }}" in text
+    assert "cancel-in-progress: false" in text
+    assert _block("Check the tag", "pypi-publish.yml") == _block("Check the tag")
+    assert "if: github.event_name != 'pull_request'" in job(text, "version")
+    assert "ref: ${{ needs.version.outputs.ref }}" in job(text, "test")
+    assert "ref: ${{ needs.version.outputs.ref }}" in job(text, "build")
+    publish = job(text, "publish")
+    assert "needs: [version, test, build]" in publish
+    assert "if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')" in publish
+
+
+def test_a_pull_request_builds_the_pypi_distributions_without_publishing():
+    text = (WORKFLOWS / "pypi-publish.yml").read_text()
+    paths = on_block(text).split("pull_request:\n", 1)[1]
+    for path in ("setup.py", "pyproject.toml", "README.md", "LICENSE", ".github/workflows/pypi-publish.yml"):
+        assert f'- "{path}"' in paths, path
+    build = job(text, "build")
+    assert "github.event_name == 'pull_request' && needs.version.result == 'skipped'" in build
+    assert "run: python -m twine check --strict dist/*" in build
+    assert "actions/upload-artifact@" in build and "if-no-files-found: error" in build
+
+
+def test_only_the_pypi_publish_job_gets_the_oidc_token():
+    text = (WORKFLOWS / "pypi-publish.yml").read_text()
+    publish = job(text, "publish")
+    assert text.count("id-token: write") == 1 and "permissions:\n      id-token: write" in publish
+    assert "environment:\n      name: pypi\n" in publish
+    assert "secrets." not in text and "password:" not in text and "user:" not in text
+    assert publish.count("uses: ") == 2 and "run:" not in publish and "actions/checkout" not in publish
+    assert "actions/download-artifact@" in publish and "pypa/gh-action-pypi-publish@" in publish
+    assert "\npermissions:\n  contents: read\n" in text.split("\njobs:", 1)[0]
+
+
+def test_pypi_refuses_a_published_version(tmp_path):
+    answers = {
+        "404": (0, ""),
+        "200": (1, "never overwritten"),
+        "503": (1, "Could not check"),
+        "000": (1, "Could not check"),
+    }
+    for status, (code, message) in answers.items():
+        (tmp_path / status).mkdir()
+        tools = {"curl": f'echo "$*" > args\nprintf {status}'}
+        step = "Refuse to overwrite a published version"
+        result = _script(step, {"VERSION": "9.9.9"}, tools, tmp_path / status, "pypi-publish.yml")
+        assert result.returncode == code, status
+        assert message in result.stderr, status
+        assert "https://pypi.org/pypi/biodbcore/9.9.9/json" in (tmp_path / status / "args").read_text()
+
+
+def test_pypi_uploads_only_the_two_files_of_the_version(tmp_path):
+    cases = {
+        "good": (["biodbcore-9.9.9-py3-none-any.whl", "biodbcore-9.9.9.tar.gz"], 0),
+        "other": (["biodbcore-9.9.8-py3-none-any.whl", "biodbcore-9.9.8.tar.gz"], 1),
+        "extra": (["biodbcore-9.9.9-py3-none-any.whl", "biodbcore-9.9.9.tar.gz", "x.whl"], 1),
+        "no-sdist": (["biodbcore-9.9.9-py3-none-any.whl"], 1),
+    }
+    for name, (files, code) in cases.items():
+        (tmp_path / name / "dist").mkdir(parents=True)
+        for file in files:
+            (tmp_path / name / "dist" / file).write_text("")
+        step = "Check that dist holds only this version"
+        result = _script(step, {"VERSION": "9.9.9"}, {}, tmp_path / name, "pypi-publish.yml")
+        assert result.returncode == code, (name, result.stderr)
+
+
+def test_pypi_builds_only_the_tagged_version(tmp_path):
+    for name, version, code in (("same", "9.9.9", 0), ("other", "9.9.8", 1), ("prefix", "9.9", 1)):
+        (tmp_path / name / "src/biodbcore").mkdir(parents=True)
+        (tmp_path / name / "src/biodbcore/__init__.py").write_text('__version__ = "9.9.9"\n')
+        step = "Check the tag against the package version"
+        result = _script(step, {"VERSION": version}, {}, tmp_path / name, "pypi-publish.yml")
+        assert result.returncode == code, name
