@@ -278,7 +278,7 @@ All commits have one author email, so the owner can change the licence alone.
 
 ### D10. Publish on a version tag
 
-Both workflows run tests first and publish only on a tag `v*`. Old Docker tags and conda versions are never deleted. Alternative: keep publishing on each push. Rejected: a half-done milestone would reach users.
+Both workflows run tests first and publish only on a tag `v*`. Old Docker tags and conda versions are never deleted. The conda workflow can also be started by hand from master for a tag that exists, so a failed conda upload can be repeated without a move of the tag and without a second Docker publish. Alternative: keep publishing on each push. Rejected: a half-done milestone would reach users.
 
 ### D11. Python 3.11 to 3.14
 

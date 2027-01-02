@@ -3,57 +3,145 @@ name: Publish conda package
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version tag to publish, such as v1.0.0"
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - "conda/**"
+      - ".github/workflows/conda-publish.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: conda-publish-${{ github.ref_name }}
+  group: conda-publish-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
-  test:
-    uses: ./.github/workflows/test.yml
-
-  publish:
-    needs: test
-    if: startsWith(github.ref, 'refs/tags/v')
+  version:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
+    outputs:
+      ref: ${{ steps.tag.outputs.ref }}
+      version: ${{ steps.tag.outputs.version }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - name: Check the tag against the recipe version
+      - name: Check the tag
+        id: tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          grep -Fqx "  version: \"${GITHUB_REF_NAME#v}\"" conda/meta.yaml
+          if [ "${GITHUB_EVENT_NAME}" = workflow_dispatch ]; then
+            if [ "${GITHUB_REF}" != refs/heads/master ]; then
+              echo "Start the publish from master, so that the workflow from master runs." >&2
+              exit 1
+            fi
+            tag="${INPUT_TAG}"
+          else
+            tag="${GITHUB_REF_NAME}"
+          fi
+          if [[ ! "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "The tag must have the form vX.Y.Z, such as v1.0.0." >&2
+            exit 1
+          fi
+          if ! gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" --silent; then
+            echo "The tag ${tag} does not exist in ${GITHUB_REPOSITORY}." >&2
+            exit 1
+          fi
+          echo "ref=refs/tags/${tag}" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
 
       - name: Refuse to overwrite a published version
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
           status=$(curl -sS -o package.json -w "%{http_code}" https://api.anaconda.org/package/luppo/biodbcore)
           if [ "${status}" = 404 ]; then
             exit 0
           fi
           if [ "${status}" != 200 ]; then
-            echo "Could not check whether luppo/biodbcore ${version} exists: HTTP ${status}" >&2
+            echo "Could not check whether luppo/biodbcore ${VERSION} exists: HTTP ${status}" >&2
             exit 1
           fi
           if ! jq -e '.versions | type == "array"' package.json > /dev/null; then
             echo "Could not read the version list of luppo/biodbcore." >&2
             exit 1
           fi
-          if jq -e --arg version "${version}" '.versions | index($version) != null' package.json > /dev/null; then
-            echo "luppo/biodbcore ${version} exists. A published version is never overwritten." >&2
+          if jq -e --arg version "${VERSION}" '.versions | index($version) != null' package.json > /dev/null; then
+            echo "luppo/biodbcore ${VERSION} exists. A published version is never overwritten." >&2
             exit 1
           fi
 
-      - name: Build and publish the noarch package
-        uses: openalea/action-build-publish-anaconda@8bc8de6dc149c0e89b21da10db4ff7217b81cbd2 # v0.1.5
+  test:
+    needs: version
+    uses: ./.github/workflows/test.yml
+    with:
+      ref: ${{ needs.version.outputs.ref }}
+
+  build:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: condaforge/miniforge3:26.9.4-2@sha256:3a0d9b6b5d8b9059aca9b82ee7660b5f558b71fe764b94dea294549e88287bcf
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          conda: conda
-          mamba: false
-          python: "11"
-          channels: conda-forge
-          token: ${{ secrets.ANACONDA_TOKEN }}
-          publish: true
-          label: main
+          persist-credentials: false
+
+      - name: Install the build tools
+        run: conda install --yes --name base --override-channels --channel conda-forge conda-build=26.9.1 anaconda-client=1.17.0
+
+      - name: Build and test the noarch package
+        run: conda build conda --override-channels --channel conda-forge --no-anaconda-upload --output-folder out
+
+  publish:
+    needs: [version, test]
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: condaforge/miniforge3:26.9.4-2@sha256:3a0d9b6b5d8b9059aca9b82ee7660b5f558b71fe764b94dea294549e88287bcf
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.version.outputs.ref }}
+          persist-credentials: false
+
+      - name: Check the tag against the recipe version
+        run: |
+          grep -Fqx "  version: \"${VERSION}\"" conda/meta.yaml
+
+      - name: Install the build tools
+        run: conda install --yes --name base --override-channels --channel conda-forge conda-build=26.9.1 anaconda-client=1.17.0
+
+      - name: Check the anaconda.org token
+        env:
+          ANACONDA_API_TOKEN: ${{ secrets.ANACONDA_TOKEN }}
+        run: |
+          answer=$(anaconda org whoami 2>&1) || true
+          if ! grep -Fqx "Username: luppo" <<<"${answer}"; then
+            echo "The secret ANACONDA_TOKEN does not log in to anaconda.org as luppo. It is missing, expired or wrong: make a new token with the upload scope and set the secret." >&2
+            exit 1
+          fi
+
+      - name: Build and test the noarch package
+        run: conda build conda --override-channels --channel conda-forge --no-anaconda-upload --output-folder out
+
+      - name: Upload to anaconda.org with the label main
+        env:
+          ANACONDA_API_TOKEN: ${{ secrets.ANACONDA_TOKEN }}
+        run: anaconda org upload --user luppo --label main "out/noarch/biodbcore-${VERSION}-"*.conda
