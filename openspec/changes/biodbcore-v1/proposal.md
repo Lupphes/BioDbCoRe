@@ -61,6 +61,6 @@ None. The repository has no specs yet.
 
 - Code: `src/biodbcore/` is replaced. New modules for the core, sources, CLI and MCP server. New `tests/`.
 - Dependencies: remove pandas, numpy, pyarrow and their pinned helpers. Add `mcp` (2.x) and `filelock`. `tooluniverse` only in the optional extra `tooluniverse`. BLAST+ is an external program.
-- Packages: new versions on anaconda.org (`luppo` channel) and Docker Hub (`luppo/biodbcore`). Old versions and tags stay.
-- Publishing: the two GitHub workflows change.
+- Packages: new versions on anaconda.org (`luppo` channel) and Docker Hub (`luppo/biodbcore`), and a new project on PyPI (`biodbcore`). Old versions and tags stay.
+- Publishing: the two GitHub workflows change, and a PyPI workflow is added.
 - Licence: `LICENSE` changes from GPL-3.0 to MIT, proposed until the owner confirms.

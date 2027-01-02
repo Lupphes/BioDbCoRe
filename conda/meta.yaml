@@ -1,6 +1,6 @@
 package:
   name: biodbcore
-  version: "1.0.0"
+  version: "1.0.1"
 
 source:
   path: ..
@@ -16,7 +16,7 @@ requirements:
   host:
     - python >=3.11
     - pip
-    - setuptools
+    - setuptools >=77
   run:
     - python >=3.11
     - requests >=2.32

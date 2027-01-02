@@ -179,6 +179,7 @@ CLI options use underscores, like the 0.1.3 options.
 
 - **eukavarizer (`Lupphes/eukavarizer`), the one known user:** its modules `modules/local/biodbcore/ena` and `refseq` call `biodbcore --mode`. They pin the Docker image `luppo/biodbcore:1b8dd90e307a6937b09b9d7088f3b8ec5e8dacc8` and the conda package `luppo::biodbcore=0.1.3`. Nothing changes for it while that tag and that version stay published. This change deletes no old tag or version. 💡 likely correct: its `refseq` module already hits the HTTP 404, because it runs the same code. No change in that repository.
 - **Docker Hub:** `latest` moves on each release tag, not on each push. The image has ENTRYPOINT `biodbcore` and gets BLAST+ in 1.0.0: Debian `ncbi-blast+` 2.16.0 makes it grow from 286 MB to 546 MB (built on 2026-12-31).
+- **PyPI:** the project `biodbcore` is new. `pip install biodbcore` gets the same package as conda, without BLAST+. The first upload creates the project through a pending trusted publisher that the owner adds on pypi.org.
 - **anaconda.org:** new versions need Python 3.11 or later. The licence field stays MIT (design D9).
 - **ToolUniverse (`mims-harvard/ToolUniverse`):** a user who installs `biodbcore[tooluniverse]` gets the BioDbCoRe tools in ToolUniverse through its plugin entry point. Nothing changes in that repository. A contribution there is task 6.1 and needs the owner's go and wording.
 - **Data sources:** fewer bytes from NCBI (no 263 MB summary per run). The tool stays under each published rate limit.
@@ -278,7 +279,7 @@ All commits have one author email, so the owner can change the licence alone.
 
 ### D10. Publish on a version tag
 
-Both workflows run tests first and publish only on a tag `v*`. Old Docker tags and conda versions are never deleted. The conda workflow can also be started by hand from master for a tag that exists, so a failed conda upload can be repeated without a move of the tag and without a second Docker publish. Alternative: keep publishing on each push. Rejected: a half-done milestone would reach users.
+The three publish workflows (Docker Hub, conda, PyPI) run tests first and publish only on a tag `v*`. Old Docker tags, conda versions and PyPI versions are never deleted. The conda and PyPI workflows can also be started by hand from master for a tag that exists, so an upload that failed before any file reached the index can be repeated without a move of the tag and without a second Docker publish. PyPI uses trusted publishing (OIDC) from `pypi-publish.yml` and the environment `pypi`: no token is stored, and only the upload job can get the OIDC token. PyPI never accepts a file name again, so a version with one uploaded file is fixed; a mistake or a half-done upload needs a new version. Alternative: keep publishing on each push. Rejected: a half-done milestone would reach users.
 
 ### D11. Python 3.11 to 3.14
 
@@ -286,7 +287,7 @@ Both workflows run tests first and publish only on a tag `v*`. Old Docker tags a
 
 ### D12. BLAST+ is external
 
-BLAST+ is found on `PATH`. The Docker image installs it. pip and conda do not, because many users only download. The error message gives `conda install -c bioconda blast`.
+BLAST+ is found on `PATH`. The Docker image installs it. pip (PyPI) and conda do not, because many users only download. BLAST+ is not on PyPI. The error message gives `conda install -c bioconda blast`.
 
 ### D13. ToolUniverse: a plugin entry point in this package
 
@@ -389,7 +390,7 @@ A result is `{"status": "success", "data": {"items": [...], "total": 1}}` or `{"
 
 ## Release Plan
 
-1. Tag `v1.0.0` after milestone 4: the four milestones ship together in this one release. The workflows test, then publish to anaconda.org and Docker Hub.
+1. Tag `v1.0.0` after milestone 4: the four milestones ship together in this one release. The workflows test, then publish to anaconda.org and Docker Hub. PyPI publishing comes after 1.0.0 (task 7), from the first tag whose code has the PyPI metadata.
 2. Each later version gets its own tag.
 3. Rollback: publish a fixed version. Old tags and versions stay, so users can pin one.
 4. The contribution to the ToolUniverse repository comes after 1.0.0, only with the owner's go and wording (task 6.1).

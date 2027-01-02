@@ -16,11 +16,13 @@ Each downloaded file is checked against its MD5 checksum, and a download that st
 
 BioDbCoRe needs Python 3.11 or later.
 
-With pip, from a clone of this repository:
+With pip:
 
 ```sh
-pip install .
+pip install biodbcore
 ```
+
+pip does not install BLAST+, which `biodbcore blast` needs. Install it separately, for example with `conda install -c bioconda blast` or the Debian package `ncbi-blast+`. The conda package also does not include BLAST+. The Docker image has it.
 
 With conda:
 
@@ -240,10 +242,10 @@ For Docker, use `"command": "docker"` and `"args": ["run", "-i", "--rm", "-v", "
 
 ## Use it from ToolUniverse
 
-BioDbCoRe is also a [ToolUniverse](https://github.com/mims-harvard/ToolUniverse) plugin. Install it with the extra `tooluniverse`, from a clone of this repository:
+BioDbCoRe is also a [ToolUniverse](https://github.com/mims-harvard/ToolUniverse) plugin. Install it with the extra `tooluniverse`:
 
 ```sh
-pip install ".[tooluniverse]"
+pip install "biodbcore[tooluniverse]"
 ```
 
 ToolUniverse then loads four tools: `BioDbCoRe_find_data`, `BioDbCoRe_fetch_data`, `BioDbCoRe_blast_local` and `BioDbCoRe_list_sources`. They take the same arguments as the MCP tools and give `{"status": "success", "data": ...}`, or `{"error": ...}` with the text of the MCP tool. Set the data folder with `BIODBCORE_DATA_DIR`:
@@ -295,4 +297,4 @@ Messages go to stderr. Results go to stdout.
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/Lupphes/BioDbCoRe/blob/master/LICENSE).
